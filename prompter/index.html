@@ -90,7 +90,7 @@ pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padd
       <p class="hint">パート名を入れたい場所にカーソルを置いて、ボタンを押してね。</p>
       <div class="chips" id="partBtns"></div>
       <label for="singers">歌う人（複数人のとき。カンマ区切り）</label>
-      <input type="text" id="singers" placeholder="例：ρ, K" autocomplete="off">
+      <input type="text" id="singers" placeholder="例：Aさん, Bさん" autocomplete="off">
       <div class="chips" id="singerBtns"></div>
       <div id="singerColors"></div>
       <label for="lyrics">歌詞を貼り付け</label>
@@ -103,8 +103,8 @@ pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padd
                ← 空いている行＝フレーズの区切り
 歌詞
 
-ρ: 歌詞        ← 歌う人（その後の行も同じ人）
-K: 歌詞
+Aさん: 歌詞    ← 歌う人（その後の行も同じ人）
+Bさん: 歌詞
 全員: 歌詞</pre>
         <p class="hint">［ ］がひとつもないときは、空いている行ごとに別のパートとして分けるよ。</p>
       </details>
@@ -118,7 +118,7 @@ K: 歌詞
       </div>
       <label class="check"><input type="checkbox" id="optNext" checked> 次の歌い出しを下に薄く出す</label>
       <label class="check"><input type="checkbox" id="optCover" checked> 表紙（曲名・アーティスト）をつける</label>
-      <label class="check"><input type="checkbox" id="optPart" checked> 左上にパート名を出す</label>
+      <label class="check"><input type="checkbox" id="optPart"> 左上にパート名を出す</label>
     </div>
 
     <div class="panel">
@@ -152,18 +152,17 @@ const PARTS=['イントロ','Aメロ','Bメロ','サビ','Cメロ','間奏','落
 const PALETTE=['#FFD84D','#5CD6FF','#FF7AB8','#7CF29A','#FFA552','#B99CFF'];
 const ALL=/^(全員|全|みんな|all)$/i;
 const SAMPLE=`[Aメロ]
-ρ: 朝の光が窓をたたいて
+朝の光が窓をたたいて
 まだ眠そうな街を起こす
 
-K: 坂道の向こう 風が鳴って
+坂道の向こう 風が鳴って
 今日もはじまる合図になる
 
 [サビ]
-全員: 声をあげて 走りだそう
+声をあげて 走りだそう
 まだ見ぬ景色の その先まで
-ρ: ひとりじゃない
-K: ふたりでもない
-全員: ここにいる みんなで歌おう`;
+ひとりじゃない ここにいる
+みんなで歌おう`;
 
 const S={id:null,songs:[],slides:[],colors:{},custom:{}};
 let lastSingerKey=null;
@@ -243,7 +242,7 @@ const partLabel=sl=>sl.name?(sl.name+(sl.of>1?` (${sl.idx}/${sl.of})`:'')):'';
 function nextText(sl){
   if(!sl.next)return '';
   const f=decorate(sl.next.lines)[0];
-  const head=sl.next.name&&sl.next.name!==sl.name?`次（${sl.next.name}）`:'次';
+  const head=getOpts().part&&sl.next.name&&sl.next.name!==sl.name?`次（${sl.next.name}）`:'次';
   return `${head} ▶ ${f.lab}${f.text}`;
 }
 
@@ -336,7 +335,7 @@ $('saveBtn').addEventListener('click',async()=>{
     $('saveState').textContent=`「${o.title||'曲名なし'}」を保存したよ`;
   }catch(e){$('saveState').textContent='保存できなかった…もう一度試してね'}
 });
-$('newBtn').addEventListener('click',()=>{load({});$('saveState').textContent=''});
+$('newBtn').addEventListener('click',()=>{load({singers:''});$('saveState').textContent=''});
 let delArm=null;
 $('songs').addEventListener('click',async e=>{
   const op=e.target.closest('[data-open]'),del=e.target.closest('[data-del]');
@@ -394,7 +393,7 @@ $('dlBtn').addEventListener('click',async()=>{
 /* ---------- 起動 ---------- */
 let draft=null;try{draft=JSON.parse(localStorage.getItem('prompter-draft')||'null')}catch(e){}
 if(draft&&(draft.lyrics||draft.title))load(draft);
-else load({title:'サンプルの曲',artist:'サンプル',singers:'ρ, K',lyrics:SAMPLE});
+else load({title:'サンプルの曲',artist:'サンプル',singers:'',lyrics:SAMPLE});
 
 (async()=>{
   const C=window.claude;
