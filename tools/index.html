@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ρくんの道具箱</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 自分専用の作業場。気軽で、すぐ目的のツールに飛べる
+IDEA: スタジオのラック。ツールが1台ずつラックに積まれていく
+PICTURE: ラックそのもの（ツール一覧）が主役。増えるほど積み上がる
+COLOUR and TYPE: 深い藍のラック＋黒いユニット、アクセントは録音ランプの赤。M PLUS 1p＋Zen Kaku Gothic
+LAYOUT: 小さな見出し→検索と分類→ラック。スマホでは1列
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#e9edf3,#0d1220);
+--rack:light-dark(#1d2a4a,#151d33);
+--unit:light-dark(#111726,#0a0e19);
+--edge:light-dark(#33446e,#2a3657);
+--ink:light-dark(#141a2b,#e8ecf6);
+--uink:#eef1f8;--mute:#9aa6c4;
+--rec:#ff3b3b;--chip:light-dark(#fff,#1a2340)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(24px,4vw,48px) max(4vw,14px) 48px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+h1{font:800 clamp(30px,5vw,44px)/1.05 "M PLUS 1p",sans-serif;margin:0;text-wrap:balance}
+h1 small{display:block;font:500 15px/1.4 "Zen Kaku Gothic New",sans-serif;opacity:.7;margin-top:8px}
+.count{font:800 15px "M PLUS 1p",sans-serif;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.lamp{width:10px;height:10px;border-radius:50%;background:var(--rec);box-shadow:0 0 10px var(--rec)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+#q{flex:1 1 240px;font:16px inherit;font-family:inherit;padding:11px 14px;min-height:44px;border-radius:10px;border:2px solid var(--edge);background:var(--chip);color:var(--ink)}
+#q:focus-visible,.chip:focus-visible,.unit a:focus-visible{outline:3px solid var(--rec);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:700 15px "Zen Kaku Gothic New",sans-serif;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--edge);background:var(--chip);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--rack);color:var(--uink);border-color:var(--rack)}
+.rack{background:var(--rack);border-radius:16px;padding:14px 34px;position:relative;box-shadow:0 18px 40px -20px #0008, inset 0 1px 0 #ffffff1a}
+.rack::before,.rack::after{content:"";position:absolute;top:14px;bottom:14px;width:12px;background:repeating-linear-gradient(#0000 0 22px,#0006 22px 30px,#0000 30px 44px)}
+.rack::before{left:11px}.rack::after{right:11px}
+.unit{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;background:linear-gradient(#1a2135,var(--unit));color:var(--uink);border:1px solid #ffffff14;border-radius:8px;padding:16px 18px;margin:10px 0;box-shadow:inset 0 1px 0 #ffffff12, 0 3px 0 #0005}
+.tag{font:800 14px/1 "M PLUS 1p",sans-serif;writing-mode:vertical-rl;letter-spacing:.1em;padding:10px 7px;border-radius:6px;color:#111;white-space:nowrap}
+.unit h2{font:800 20px/1.3 "M PLUS 1p",sans-serif;margin:0 0 4px}
+.unit p{margin:0;color:#c6cde0;font-size:15px}
+.meta{margin-top:6px;font-size:13px;color:var(--mute)}
+.unit a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;background:var(--rec);color:#fff;font:800 15px "M PLUS 1p",sans-serif;text-decoration:none;white-space:nowrap}
+.unit a:hover{filter:brightness(1.1)}
+.unit a::after{content:"";position:absolute;inset:0}
+.unit a span{position:relative}
+.empty{color:var(--uink);text-align:center;padding:36px 10px;opacity:.85}
+.slot{border:2px dashed #ffffff30;border-radius:8px;margin:10px 0;padding:16px;text-align:center;color:var(--mute);font-size:14px}
+footer{margin-top:18px;font-size:13px;opacity:.7}
+@media(max-width:600px){
+.rack{padding:10px 26px}.rack::before{left:7px}.rack::after{right:7px}
+.unit{grid-template-columns:auto minmax(0,1fr);gap:12px;padding:14px}
+.unit a{grid-column:1/-1;justify-content:center}
+}
+@media(prefers-reduced-motion:no-preference){.lamp{animation:blink 2.4s ease-in-out infinite}@keyframes blink{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ρくんの道具箱<small>作った便利ツールをまとめて置いておく場所</small></h1>
+    <div class="count"><span class="lamp" aria-hidden="true"></span><span id="n"></span></div>
+  </header>
+
+  <div class="ctrl">
+    <input id="q" type="search" placeholder="ツールを探す（例：プロンプ、お礼）" aria-label="ツールを探す">
+    <div class="chips" id="chips" role="group" aria-label="分類で絞り込む"></div>
+  </div>
+
+  <main class="rack" id="rack" aria-live="polite"></main>
+  <footer>新しいツールができたら、伊地知さんに「道具箱に追加して」って言えばここに増えるよ</footer>
+</div>
+
+<script>
+{
+  // ▼ ツールを増やすときはここに1つ足すだけ（url は このフォルダから見た場所）
+  const TOOLS = [
+    {
+      name: "歌詞プロンプ作成",
+      cat: "ライブ",
+      desc: "ライブで歌いながら見る歌詞プロンプを作る。歌う人ごとに文字色を分けて、パワポで出力。",
+      words: "プロンプ プロンプター カンペ 歌詞 パワポ 複数人",
+      url: "../prompter/",
+      added: "2026-12"
+    },
+    {
+      name: "歌コレ お礼カードメーカー",
+      cat: "歌コレ",
+      desc: "歌コレのお礼カード（お礼シート）を作る。",
+      words: "お礼 シート カード 歌コレ 歌ってみたCollection",
+      url: "../",
+      added: "2026-09"
+    }
+  ];
+
+  // 分類ごとのラベル色（文字ラベルと一緒に使う）
+  const COLORS = { "ライブ": "#ffb547", "歌コレ": "#7fd8ff", "ボイトレ": "#9ef0a6", "MIX": "#d6a8ff", "その他": "#d0d6e4" };
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const rack = document.getElementById("rack");
+  const q = document.getElementById("q");
+  const chipsEl = document.getElementById("chips");
+  const nEl = document.getElementById("n");
+
+  let cat = "すべて";
+  try { cat = localStorage.getItem("hub-cat") || "すべて"; } catch (e) {}
+
+  const cats = ["すべて", ...new Set(TOOLS.map(t => t.cat))];
+  if (!cats.includes(cat)) cat = "すべて";
+
+  const drawChips = () => {
+    chipsEl.innerHTML = cats.map(c =>
+      `<button class="chip" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`
+    ).join("");
+  };
+
+  const draw = () => {
+    const k = q.value.trim().toLowerCase();
+    const list = TOOLS.filter(t =>
+      (cat === "すべて" || t.cat === cat) &&
+      (!k || (t.name + t.desc + t.words + t.cat).toLowerCase().includes(k))
+    );
+    nEl.textContent = `${TOOLS.length}台`;
+    rack.innerHTML = list.length
+      ? list.map(t => `
+        <article class="unit">
+          <div class="tag" style="background:${COLORS[t.cat] || COLORS["その他"]}">${esc(t.cat)}</div>
+          <div>
+            <h2>${esc(t.name)}</h2>
+            <p>${esc(t.desc)}</p>
+            <div class="meta">${esc(t.added)} 追加</div>
+          </div>
+          <a href="${esc(t.url)}"><span>開く →</span></a>
+        </article>`).join("") + `<div class="slot">空きスロット：次のツールがここに入るよ</div>`
+      : `<div class="empty">見つからなかった…🔍<br>別のことばで探してみてね</div>`;
+  };
+
+  chipsEl.addEventListener("click", e => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    cat = b.dataset.c;
+    try { localStorage.setItem("hub-cat", cat); } catch (err) {}
+    drawChips(); draw();
+  });
+  q.addEventListener("input", draw);
+
+  drawChips(); draw();
+}
+</script>
+</body>
+</html>
