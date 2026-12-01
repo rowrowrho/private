@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>歌詞プロンプ作成</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 舞台袖の道具。静かで、すぐ使える
+   IDEA: ライブのステージ袖にあるプロンプター（黒い画面に白い歌詞）
+   PICTURE: 実際のスライドそのものを黒い16:9で並べる
+   COLOUR and TYPE: 黒・白・赤いタリーランプ1色／BIZ UDPゴシック
+   LAYOUT: 左に入力、右にスライド一覧。狭い画面では縦に積む */
+:root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#121212);--panel:light-dark(#ffffff,#1c1c1c);--ink:light-dark(#141414,#efefef);--mute:light-dark(#666,#9a9a9a);--line:light-dark(#dcdcd8,#333);--tally:#e5322d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "BIZ UDPGothic","BIZ UDPゴシック","Hiragino Sans",sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px max(4vw,16px);border-bottom:1px solid var(--line)}
+header h1{font-size:24px;margin:0;line-height:1.1}
+.tally{width:12px;height:12px;border-radius:50%;background:var(--tally);box-shadow:0 0 10px var(--tally)}
+header .sp{flex:1}
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;padding:20px max(4vw,16px) 60px;max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h2{font-size:17px;margin:0 0 10px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input[type=text],input[type=number],textarea,select{width:100%;font:16px/1.5 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:340px;resize:vertical;font-size:16px;line-height:1.7}
+input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(--tally);outline-offset:2px}
+button,.btn{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+button.main{background:var(--tally);border-color:var(--tally);color:#fff;font-weight:700;font-size:17px;padding:10px 20px}
+button:disabled{opacity:.5;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips button{min-height:38px;padding:4px 10px;font-size:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.check{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:15px;margin:8px 0;min-height:32px}
+.check input{width:20px;height:20px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.6 inherit;font-family:inherit;margin:6px 0 0;white-space:pre-wrap}
+.songs{list-style:none;margin:8px 0 0;padding:0}
+.songs li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+.songs li span{flex:1;overflow-wrap:anywhere}
+.songs li button{min-height:36px;font-size:13px;padding:4px 10px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+.bar .count{color:var(--mute);font-size:15px}
+.status{font-size:14px;color:var(--mute);min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:16px}
+.card{min-width:0}
+.cap{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-bottom:4px}
+.warn{color:var(--tally);font-weight:700}
+.slide{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;container-type:inline-size;box-shadow:0 2px 10px rgba(0,0,0,.25);font-family:"BIZ UDPGothic",sans-serif}
+.slide .part{position:absolute;left:3%;top:2.7%;color:#9a9a9a;font-size:2.2cqw}
+.slide .body{position:absolute;left:4%;right:4%;top:11.5%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-weight:700;line-height:1.15;color:#fff}
+.slide .body div{white-space:nowrap}
+.slide .next{position:absolute;left:4%;right:4%;top:84.4%;height:10.7%;display:flex;align-items:center;justify-content:center;color:#808080;font-size:2.8cqw;white-space:nowrap;overflow:hidden}
+.slide .title{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3cqw;color:#fff;text-align:center;padding:0 6%}
+.empty{padding:40px 20px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:12px}
+#singerColors{margin-top:8px}
+.crow{display:flex;align-items:center;gap:10px;margin:6px 0;color:var(--ink)}
+.cname{flex:1;background:#000;border-radius:6px;padding:8px 10px;font-weight:700;font-size:16px;overflow-wrap:anywhere}
+.crow input[type=color]{width:52px;height:44px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
+.crow button{min-height:44px;font-size:13px;padding:4px 10px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.legend span{background:#000;border-radius:6px;padding:4px 10px;font-weight:700;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <span class="tally" aria-hidden="true"></span>
+  <h1>歌詞プロンプ作成</h1>
+  <span class="sp"></span>
+  <span class="status" id="saveState"></span>
+</header>
+<main>
+  <section>
+    <div class="panel">
+      <h2>曲</h2>
+      <label for="title">曲名</label>
+      <input type="text" id="title" autocomplete="off">
+      <label for="artist">アーティスト</label>
+      <input type="text" id="artist" autocomplete="off">
+      <div class="chips" style="margin-top:10px">
+        <a class="btn" id="searchLink" href="https://www.google.com/search?q=%E6%AD%8C%E8%A9%9E" target="_blank" rel="noopener">歌詞を検索する</a>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>歌詞</h2>
+      <p class="hint">パート名を入れたい場所にカーソルを置いて、ボタンを押してね。</p>
+      <div class="chips" id="partBtns"></div>
+      <label for="singers">歌う人（複数人のとき。カンマ区切り）</label>
+      <input type="text" id="singers" placeholder="例：ρ, K" autocomplete="off">
+      <div class="chips" id="singerBtns"></div>
+      <div id="singerColors"></div>
+      <label for="lyrics">歌詞を貼り付け</label>
+      <textarea id="lyrics" spellcheck="false"></textarea>
+      <details style="margin-top:8px">
+        <summary class="hint" style="cursor:pointer">書き方のルール</summary>
+        <pre class="fmt">[Aメロ]        ← パートの名前
+歌詞
+歌詞
+               ← 空いている行＝フレーズの区切り
+歌詞
+
+ρ: 歌詞        ← 歌う人（その後の行も同じ人）
+K: 歌詞
+全員: 歌詞</pre>
+        <p class="hint">［ ］がひとつもないときは、空いている行ごとに別のパートとして分けるよ。</p>
+      </details>
+    </div>
+
+    <div class="panel">
+      <h2>設定</h2>
+      <div class="row">
+        <div><label for="maxLines">1枚の最大行数</label><input type="number" id="maxLines" min="1" max="8" value="4"></div>
+        <div><label for="maxPt">文字の大きさ（最大pt）</label><input type="number" id="maxPt" min="30" max="96" value="60"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="optNext" checked> 次の歌い出しを下に薄く出す</label>
+      <label class="check"><input type="checkbox" id="optCover" checked> 表紙（曲名・アーティスト）をつける</label>
+      <label class="check"><input type="checkbox" id="optPart" checked> 左上にパート名を出す</label>
+    </div>
+
+    <div class="panel">
+      <h2>保存した曲</h2>
+      <div class="chips">
+        <button id="saveBtn">この曲を保存</button>
+        <button id="newBtn">新しい曲</button>
+      </div>
+      <ul class="songs" id="songs"></ul>
+      <p class="hint" id="songsEmpty">まだ保存した曲はないよ。</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="bar">
+      <button class="main" id="dlBtn" disabled>パワポで保存</button>
+      <span class="count" id="count"></span>
+    </div>
+    <p class="status" id="dlState"></p>
+    <div class="legend" id="legend"></div>
+    <div class="grid" id="grid"></div>
+    <p class="hint" style="margin-top:16px">パワポのフォントは「BIZ UDPゴシック」。入っていないパソコンでは、ほかのゴシック体で表示されるよ。</p>
+  </section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PARTS=['イントロ','Aメロ','Bメロ','サビ','Cメロ','間奏','落ちサビ','ラスサビ','アウトロ'];
+const PALETTE=['#FFD84D','#5CD6FF','#FF7AB8','#7CF29A','#FFA552','#B99CFF'];
+const ALL=/^(全員|全|みんな|all)$/i;
+const SAMPLE=`[Aメロ]
+ρ: 朝の光が窓をたたいて
+まだ眠そうな街を起こす
+
+K: 坂道の向こう 風が鳴って
+今日もはじまる合図になる
+
+[サビ]
+全員: 声をあげて 走りだそう
+まだ見ぬ景色の その先まで
+ρ: ひとりじゃない
+K: ふたりでもない
+全員: ここにいる みんなで歌おう`;
+
+const S={id:null,songs:[],slides:[],colors:{},custom:{}};
+let lastSingerKey=null;
+let db=null,coll=null,useLocal=false;
+
+/* ---------- 解析 ---------- */
+function parse(text){
+  const lines=text.replace(/\r/g,'').split('\n');
+  const tagRe=/^[\[［【]\s*(.+?)\s*[\]］】]$/;
+  const hasTags=lines.some(l=>tagRe.test(l.trim()));
+  const secs=[];let cur=null;
+  const open=name=>{cur={name,blocks:[[]],singer:null};secs.push(cur)};
+  for(const raw of lines){
+    const t=raw.trim();
+    const m=t.match(tagRe);
+    if(m){open(m[1]);continue}
+    if(!t){
+      if(!cur)continue;
+      if(hasTags){if(cur.blocks.at(-1).length)cur.blocks.push([])}
+      else cur=null;
+      continue;
+    }
+    if(!cur)open('');
+    let text=t,singer=cur.singer;
+    const sm=t.match(/^([^:：\s]{1,10})\s*[:：]\s*(.*)$/);
+    if(sm){singer=sm[1];cur.singer=singer;text=sm[2].trim();if(!text)continue}
+    cur.blocks.at(-1).push({text,singer});
+  }
+  return secs;
+}
+function paginate(secs,N){
+  const out=[];
+  for(const s of secs){
+    const blocks=s.blocks.filter(b=>b.length);
+    const mine=[];let page=[];
+    const flush=()=>{if(page.length){mine.push(page);page=[]}};
+    for(const b of blocks){
+      if(b.length>N){
+        flush();
+        const k=Math.ceil(b.length/N),size=Math.ceil(b.length/k);
+        for(let i=0;i<b.length;i+=size)mine.push(b.slice(i,i+size));
+        continue;
+      }
+      if(page.length+b.length>N)flush();
+      page.push(...b);
+    }
+    flush();
+    mine.forEach((lines,i)=>out.push({name:s.name,idx:i+1,of:mine.length,lines}));
+  }
+  out.forEach((sl,i)=>{sl.next=out[i+1]||null});
+  return out;
+}
+function colorOf(singer){
+  if(!singer)return '#FFFFFF';
+  if(ALL.test(singer))return S.custom['全員']||'#FFFFFF';
+  if(S.custom[singer])return S.colors[singer]=S.custom[singer];
+  if(!S.colors[singer]){const n=Object.keys(S.colors).length;S.colors[singer]=PALETTE[n%PALETTE.length]}
+  return S.colors[singer];
+}
+/* 各行に表示ラベルをつける（歌う人が変わった行だけ） */
+function decorate(lines){
+  let prev;
+  return lines.map((ln,i)=>{
+    const lab=ln.singer&&(i===0||ln.singer!==prev)?`【${ln.singer}】`:'';
+    prev=ln.singer;
+    return {...ln,lab,color:colorOf(ln.singer)};
+  });
+}
+const wlen=s=>[...s].reduce((a,c)=>a+(/[\x20-\x7e]/.test(c)?0.55:1),0);
+/* 文字サイズ(pt)：スライド幅 720pt、本文枠 662pt × 高さ 284pt(次の行ありは 256pt) */
+function fontSize(lines,maxPt,withNext){
+  const longest=Math.max(...lines.map(l=>wlen(l.text)+wlen(l.lab)*0.7),1);
+  const h=withNext?256:300;
+  return Math.max(20,Math.floor(Math.min(maxPt,640/(longest*1.03),h/(lines.length*1.2))));
+}
+const partLabel=sl=>sl.name?(sl.name+(sl.of>1?` (${sl.idx}/${sl.of})`:'')):'';
+function nextText(sl){
+  if(!sl.next)return '';
+  const f=decorate(sl.next.lines)[0];
+  const head=sl.next.name&&sl.next.name!==sl.name?`次（${sl.next.name}）`:'次';
+  return `${head} ▶ ${f.lab}${f.text}`;
+}
+
+/* ---------- 描画 ---------- */
+function render(){
+  S.colors={};
+  const opt=getOpts();
+  const singers=$('singers').value.split(/[,、，]/).map(s=>s.trim()).filter(Boolean);
+  singers.forEach(colorOf);
+  S.slides=paginate(parse($('lyrics').value),opt.N).map(sl=>({...sl,dl:decorate(sl.lines)}));
+  const title=$('title').value.trim(),artist=$('artist').value.trim();
+  const cards=[];
+  if(opt.cover&&(title||artist)){
+    cards.push(`<div class="card"><div class="cap">表紙</div><div class="slide"><div class="title"><div style="font-size:7.5cqw;font-weight:700;line-height:1.15">${esc(title)}</div><div style="font-size:3.9cqw;color:#bbb">${esc(artist)}</div></div></div></div>`);
+  }
+  S.slides.forEach((sl,i)=>{
+    const withNext=opt.next&&!!sl.next;
+    const fs=fontSize(sl.dl,opt.maxPt,withNext);
+    sl.fs=fs;
+    const cq=v=>(v/720*100).toFixed(2)+'cqw';
+    const body=sl.dl.map(l=>`<div style="color:${l.color}">${l.lab?`<span style="font-size:${cq(fs*0.7)}">${esc(l.lab)}</span>`:''}${esc(l.text)}</div>`).join('');
+    const small=fs<40?'<span class="warn">文字が小さめ</span>':'';
+    cards.push(`<div class="card"><div class="cap"><span>${i+1}枚目</span><span>${esc(partLabel(sl))}</span><span>${fs}pt</span>${small}</div>
+      <div class="slide">${opt.part&&sl.name?`<div class="part">${esc(partLabel(sl))}</div>`:''}
+      <div class="body" style="font-size:${cq(fs)};bottom:${withNext?'17%':'4%'}">${body}</div>
+      ${withNext?`<div class="next">${esc(nextText(sl))}</div>`:''}</div></div>`);
+  });
+  $('grid').innerHTML=cards.length?cards.join(''):'<div class="empty">左に歌詞を貼り付けると、ここにスライドが並ぶよ</div>';
+  const n=S.slides.length+(opt.cover&&(title||artist)?1:0);
+  $('count').textContent=S.slides.length?`全${n}枚`:'';
+  $('dlBtn').disabled=!S.slides.length;
+  const names=Object.keys(S.colors);
+  $('legend').innerHTML=names.map(n=>`<span style="color:${S.colors[n]}">【${esc(n)}】</span>`).join('')+(names.length?`<span style="color:${colorOf('全員')}">【全員】</span>`:'');
+  const key=singers.join('\u0001');
+  if(key!==lastSingerKey){
+    lastSingerKey=key;
+    const rows=singers.length?singers.filter(n=>!ALL.test(n)).concat(['全員']):[];
+    $('singerColors').innerHTML=rows.map(n=>`<label class="crow"><span class="cname">【${esc(n)}】</span><input type="color" data-singer="${esc(n)}" value="${colorOf(n).toLowerCase()}" aria-label="${esc(n)}の文字の色"><button type="button" data-reset="${esc(n)}">最初の色に戻す</button></label>`).join('');
+  }
+  $('singerColors').querySelectorAll('.cname').forEach((el,i)=>{const inp=el.nextElementSibling;el.style.color=inp.value});
+  const q=[title,artist,'歌詞'].filter(Boolean).join(' ');
+  $('searchLink').href='https://www.google.com/search?q='+encodeURIComponent(q);
+  $('singerBtns').innerHTML=singers.filter(n=>!ALL.test(n)).concat(singers.length?['全員']:[]).map(s=>`<button type="button" data-ins="${esc(s)}: ">${esc(s)}:</button>`).join('');
+  saveDraft();
+}
+function getOpts(){
+  const N=Math.min(8,Math.max(1,parseInt($('maxLines').value)||4));
+  const maxPt=Math.min(96,Math.max(30,parseInt($('maxPt').value)||60));
+  return {N,maxPt,next:$('optNext').checked,cover:$('optCover').checked,part:$('optPart').checked};
+}
+
+/* ---------- 入力補助 ---------- */
+$('partBtns').innerHTML=PARTS.map(p=>`<button type="button" data-ins="[${p}]\n">${p}</button>`).join('');
+function insertAtCursor(txt){
+  const ta=$('lyrics');const s=ta.selectionStart,e=ta.selectionEnd,v=ta.value;
+  const lineStart=v.lastIndexOf('\n',s-1)+1;
+  const atLineStart=s===lineStart;
+  const ins=(!atLineStart&&txt.endsWith('\n')?'\n':'')+txt;
+  ta.value=v.slice(0,s)+ins+v.slice(e);
+  ta.focus();ta.selectionStart=ta.selectionEnd=s+ins.length;
+  render();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ins]');if(b)insertAtCursor(b.dataset.ins)});
+$('singerColors').addEventListener('input',e=>{const n=e.target.dataset.singer;if(!n)return;S.custom[n]=e.target.value.toUpperCase();render()});
+$('singerColors').addEventListener('click',e=>{const b=e.target.closest('[data-reset]');if(!b)return;delete S.custom[b.dataset.reset];lastSingerKey=null;render()});
+let t;
+['title','artist','lyrics','singers','maxLines','maxPt'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(render,150)}));
+['optNext','optCover','optPart'].forEach(id=>$(id).addEventListener('change',render));
+
+/* ---------- 下書き（このブラウザだけ） ---------- */
+function saveDraft(){try{localStorage.setItem('prompter-draft',JSON.stringify(current()))}catch(e){}}
+function current(){return {id:S.id,title:$('title').value,artist:$('artist').value,singers:$('singers').value,lyrics:$('lyrics').value,colors:{...S.custom}}}
+function load(o){S.id=o.id||null;S.custom={...(o.colors||{})};lastSingerKey=null;$('title').value=o.title||'';$('artist').value=o.artist||'';$('singers').value=o.singers||'';$('lyrics').value=o.lyrics||'';render()}
+
+/* ---------- 保存した曲 ---------- */
+function renderSongs(){
+  const list=[...S.songs].sort((a,b)=>(b.updated||0)-(a.updated||0));
+  $('songs').innerHTML=list.map(s=>`<li><span>${esc(s.title||'(曲名なし)')}<br><small style="color:var(--mute)">${esc(s.artist||'')}</small></span><button type="button" data-open="${esc(s.id)}">開く</button><button type="button" data-del="${esc(s.id)}">削除</button></li>`).join('');
+  $('songsEmpty').style.display=list.length?'none':'';
+}
+function localSongs(){try{return JSON.parse(localStorage.getItem('prompter-songs')||'[]')}catch(e){return []}}
+function writeLocal(){try{localStorage.setItem('prompter-songs',JSON.stringify(S.songs))}catch(e){}}
+$('saveBtn').addEventListener('click',async()=>{
+  const o=current();if(!o.lyrics.trim()&&!o.title.trim()){$('saveState').textContent='曲名か歌詞を入れてね';return}
+  o.id=S.id||('s'+Date.now());o.updated=Date.now();S.id=o.id;
+  $('saveState').textContent='保存中…';
+  try{
+    if(coll&&!useLocal){await coll.doc(o.id).set(o)}
+    else{S.songs=S.songs.filter(s=>s.id!==o.id).concat(o);writeLocal();renderSongs()}
+    $('saveState').textContent=`「${o.title||'曲名なし'}」を保存したよ`;
+  }catch(e){$('saveState').textContent='保存できなかった…もう一度試してね'}
+});
+$('newBtn').addEventListener('click',()=>{load({});$('saveState').textContent=''});
+let delArm=null;
+$('songs').addEventListener('click',async e=>{
+  const op=e.target.closest('[data-open]'),del=e.target.closest('[data-del]');
+  if(op){const s=S.songs.find(x=>x.id===op.dataset.open);if(s){load(s);$('saveState').textContent=`「${s.title||'曲名なし'}」を開いたよ`}}
+  if(del){
+    const id=del.dataset.del;
+    if(delArm!==id){delArm=id;del.textContent='本当に削除';return}
+    delArm=null;
+    try{
+      if(coll&&!useLocal)await coll.doc(id).delete();
+      else{S.songs=S.songs.filter(s=>s.id!==id);writeLocal();renderSongs()}
+      if(S.id===id)S.id=null;
+    }catch(e){$('saveState').textContent='削除できなかった…'}
+  }
+});
+
+/* ---------- パワポ出力 ---------- */
+let downloads=null;
+$('dlBtn').addEventListener('click',async()=>{
+  if(!window.PptxGenJS){$('dlState').textContent='パワポを作る部品を読み込み中…少し待ってね';return}
+  const opt=getOpts();const F='BIZ UDPゴシック';
+  const title=$('title').value.trim(),artist=$('artist').value.trim();
+  const p=new PptxGenJS();p.layout='LAYOUT_16x9';p.title=title||'プロンプ';
+  const hex=c=>c.replace('#','');
+  if(opt.cover&&(title||artist)){
+    const s=p.addSlide();s.background={color:'000000'};
+    s.addText(title,{x:0.5,y:1.3,w:9,h:1.6,fontFace:F,fontSize:54,bold:true,color:'FFFFFF',align:'center',valign:'middle',fit:'shrink'});
+    s.addText(artist,{x:0.5,y:3.0,w:9,h:0.8,fontFace:F,fontSize:28,color:'BBBBBB',align:'center',valign:'middle'});
+  }
+  for(const sl of S.slides){
+    const s=p.addSlide();s.background={color:'000000'};
+    const withNext=opt.next&&!!sl.next;
+    if(opt.part&&sl.name)s.addText(partLabel(sl),{x:0.3,y:0.1,w:6,h:0.45,fontFace:F,fontSize:16,color:'9A9A9A'});
+    const runs=[];
+    sl.dl.forEach((l,i)=>{
+      const last=i===sl.dl.length-1;
+      if(l.lab)runs.push({text:l.lab,options:{color:hex(l.color),fontSize:Math.round(sl.fs*0.7)}});
+      runs.push({text:l.text,options:{color:hex(l.color),fontSize:sl.fs,breakLine:!last}});
+    });
+    s.addText(runs,{x:0.4,y:0.65,w:9.2,h:withNext?3.95:4.75,fontFace:F,bold:true,align:'center',valign:'middle',lineSpacingMultiple:1.1});
+    if(withNext)s.addText(nextText(sl),{x:0.4,y:4.75,w:9.2,h:0.6,fontFace:F,fontSize:20,color:'808080',align:'center',valign:'middle'});
+  }
+  $('dlState').textContent='作成中…';
+  try{
+    const name=(title||'プロンプ').replace(/[\\/:*?"<>|]/g,'')+'_プロンプ.pptx';
+    if(downloads){const blob=await p.write({outputType:'blob'});await downloads.save({filename:name,data:blob})}
+    else await p.writeFile({fileName:name});
+    $('dlState').textContent=`「${name}」を保存したよ`;
+  }catch(e){
+    const c=e&&e.code;
+    $('dlState').textContent=c==='declined'?'保存をやめたよ':c==='host_unavailable'?'このアプリでは保存できないみたい。ブラウザかパソコンで開いてね':'保存できなかった…もう一度試してね';
+  }
+});
+
+/* ---------- 起動 ---------- */
+let draft=null;try{draft=JSON.parse(localStorage.getItem('prompter-draft')||'null')}catch(e){}
+if(draft&&(draft.lyrics||draft.title))load(draft);
+else load({title:'サンプルの曲',artist:'サンプル',singers:'ρ, K',lyrics:SAMPLE});
+
+(async()=>{
+  const C=window.claude;
+  if(!C||!C.use){useLocal=true;S.songs=localSongs();renderSongs();return}
+  try{downloads=await C.use('downloads')}catch(e){}
+  try{
+    db=await C.use('db');const user=await C.use('user');
+    const uid=user&&await user.id();
+    if(db&&uid){
+      coll=db.collection('data/users/'+uid);
+      const timer=setTimeout(()=>{$('saveState').textContent='保存した曲を読み込めていないよ'},10000);
+      coll.onSnapshot(snap=>{
+        if(!snap.metadata.fromCache)clearTimeout(timer);
+        S.songs=snap.docs.map(d=>({...d.data(),id:d.id}));renderSongs();
+      },()=>{clearTimeout(timer);useLocal=true;S.songs=localSongs();renderSongs()});
+    }else{useLocal=true;S.songs=localSongs();renderSongs()}
+  }catch(e){useLocal=true;S.songs=localSongs();renderSongs()}
+})();
+renderSongs();
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+</body>
+</html>
