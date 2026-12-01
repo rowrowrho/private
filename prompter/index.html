@@ -94,7 +94,7 @@ pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padd
       <div class="chips" id="singerBtns"></div>
       <div id="singerColors"></div>
       <label for="lyrics">歌詞を貼り付け</label>
-      <textarea id="lyrics" spellcheck="false"></textarea>
+      <textarea id="lyrics" spellcheck="false" placeholder="[Aメロ]&#10;ここに歌詞を貼り付け&#10;&#10;[サビ]&#10;ここに歌詞を貼り付け"></textarea>
       <details style="margin-top:8px">
         <summary class="hint" style="cursor:pointer">書き方のルール</summary>
         <pre class="fmt">[Aメロ]        ← パートの名前
@@ -151,18 +151,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const PARTS=['イントロ','Aメロ','Bメロ','サビ','Cメロ','間奏','落ちサビ','ラスサビ','アウトロ'];
 const PALETTE=['#FFD84D','#5CD6FF','#FF7AB8','#7CF29A','#FFA552','#B99CFF'];
 const ALL=/^(全員|全|みんな|all)$/i;
-const SAMPLE=`[Aメロ]
-朝の光が窓をたたいて
-まだ眠そうな街を起こす
 
-坂道の向こう 風が鳴って
-今日もはじまる合図になる
-
-[サビ]
-声をあげて 走りだそう
-まだ見ぬ景色の その先まで
-ひとりじゃない ここにいる
-みんなで歌おう`;
 
 const S={id:null,songs:[],slides:[],colors:{},custom:{}};
 let lastSingerKey=null;
@@ -393,7 +382,7 @@ $('dlBtn').addEventListener('click',async()=>{
 /* ---------- 起動 ---------- */
 let draft=null;try{draft=JSON.parse(localStorage.getItem('prompter-draft')||'null')}catch(e){}
 if(draft&&(draft.lyrics||draft.title))load(draft);
-else load({title:'サンプルの曲',artist:'サンプル',singers:'',lyrics:SAMPLE});
+else load({});
 
 (async()=>{
   const C=window.claude;
