@@ -118,7 +118,7 @@ function render() {
   $('ring').textContent = left;
 
   $('sortRow').hidden = !(filter === 'today' || filter === 'tasks');
-  $('cmdForm').hidden = filter === 'youtube' || filter === 'schedule' || filter === 'revenue';
+  $('cmdForm').hidden = filter === 'youtube' || filter === 'schedule' || filter === 'revenue' || filter === 'comment';
   if (HINTS[filter]) {
     $('cmd').placeholder = HINTS[filter][0];
     $('cmdHint').textContent = HINTS[filter][1] + '（先頭に「買い物 」「勉強 」でどのタブからでも追加）';
@@ -130,6 +130,7 @@ function render() {
   if (filter === 'youtube') return renderYouTube(list);
   if (filter === 'schedule') return renderSchedule(list);
   if (filter === 'revenue') return renderRevenue(list);
+  if (filter === 'comment') return renderComment(list);
   if (filter === 'today') renderTodaySchedule(list, t);
 
   let groups = [];
@@ -580,6 +581,71 @@ function renderRevenue(list) {
   if (rev.review.length) { list.append(groupTitle(`要確認　${rev.review.length}件`)); rev.review.forEach(x => list.append(ledgerRow(x))); }
   list.append(ratesCard(rev));
   list.append(el('p', 'yt-head', `「レッスン収益台帳」から計算（${rev.checkedAt}）。EYSの金額は推計で、公式の支払額とずれることがあります`));
+}
+
+/* ---------- コメント巡回（YouTube検索をワンタップで開く） ---------- */
+
+const CMT_GROUPS = [
+  ['歌ってみた・歌い手', ['歌ってみた', '歌ってみた 初投稿', '新人歌い手', '歌ってみた cover', '歌い手 新曲', '歌ってみた オリジナルMV',
+    '歌ってみた 高音系男子', '歌ってみた 原キー', '歌ってみた MIXなし', '歌ってみた 一発録り', '歌ってみた アカペラ', '歌ってみた セルフMIX',
+    '歌ってみた 生歌', '歌ってみた 低音男子', '歌ってみた 高音女子', '歌ってみた ライブ映像', '歌ってみた アドバイス募集', '歌い手 歌唱力向上',
+    '歌ってみた 練習中', '歌 上達記録', '歌い手 成長記録', '歌ってみた リベンジ']],
+  ['曲名', ['テトリス 歌ってみた', 'モニタリング 歌ってみた', 'メズマライザー 歌ってみた', 'オーバーライド 歌ってみた', 'ダーリン 歌ってみた',
+    'ロウワー 歌ってみた', 'フォニイ 歌ってみた', '酔いどれ知らず 歌ってみた', 'エゴロック 歌ってみた', '神っぽいな 歌ってみた',
+    'ラヴィ 歌ってみた', 'ヴィラン 歌ってみた']]
+];
+// YouTube検索のフィルタ：どれも「アップロード日の新しい順」＋「動画のみ」
+const CMT_RANGES = [
+  ['today', '今日（24時間）', 'CAISBAgCEAE%3D'],
+  ['week', '今週', 'CAISBAgDEAE%3D'],
+  ['all', '指定なし', 'CAISAhAB']
+];
+const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let cmtRange = lsGet('rho_cmt_range', 'today');
+
+// 今日開いた検索ワード（この端末だけ・日付が変わるとリセット）
+function cmtOpened() {
+  const t = data ? data.today : '';
+  try { const o = JSON.parse(lsGet('rho_cmt_opened', '{}')); return o.day === t ? o : { day: t, words: [] }; } catch (e) { return { day: t, words: [] }; }
+}
+
+function renderComment(list) {
+  const seg = el('div', 'seg');
+  CMT_RANGES.forEach(([k, label]) => {
+    const b = el('button', cmtRange === k ? 'active' : '', label);
+    b.type = 'button';
+    b.onclick = () => { cmtRange = k; lsSet('rho_cmt_range', k); render(); };
+    seg.append(b);
+  });
+  list.append(seg);
+
+  const sp = (CMT_RANGES.find(r => r[0] === cmtRange) || CMT_RANGES[0])[2];
+  const opened = cmtOpened();
+  const total = CMT_GROUPS.reduce((n, g) => n + g[1].length, 0);
+  list.append(el('p', 'yt-head', `タップでYouTubeの検索結果を新しい順で開くよ。今日開いた数 ${opened.words.length}/${total}`));
+
+  for (const [title, words] of CMT_GROUPS) {
+    list.append(groupTitle(`${title}　${words.length}件`));
+    const grid = el('div', 'cmt-grid');
+    words.forEach(w => {
+      const done = opened.words.includes(w);
+      const a = el('a', 'cmt' + (done ? ' is-opened' : ''));
+      a.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(w) + '&sp=' + sp;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.append(el('span', 'cmt-w', w));
+      if (done) a.append(el('span', 'cmt-mark', '開いた'));
+      a.onclick = () => {
+        const o = cmtOpened();
+        if (!o.words.includes(w)) o.words.push(w);
+        lsSet('rho_cmt_opened', JSON.stringify(o));
+        setTimeout(render, 300);
+      };
+      grid.append(a);
+    });
+    list.append(grid);
+  }
 }
 
 /* ---------- 書きこみ ---------- */
