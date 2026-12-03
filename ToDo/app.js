@@ -135,8 +135,8 @@ function render() {
   let groups = [];
   if (filter === 'today') {
     groups = [
-      ['単発タスク（期限が今日まで・期限なし）', todayTasks.sort(cmp)],
-      ['日課（毎日）', data.routines.slice().sort(cmp)]
+      ['日課（毎日）', data.routines.slice().sort(cmp)],
+      ['単発タスク（期限が今日まで・期限なし）', todayTasks.sort(cmp)]
     ];
   } else if (filter === 'tasks') {
     groups = [
