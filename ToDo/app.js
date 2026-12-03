@@ -596,34 +596,54 @@ const CMT_GROUPS = [
 ];
 // YouTube検索のフィルタ：どれも「アップロード日の新しい順」＋「動画のみ」
 const CMT_RANGES = [
-  ['today', '今日（24時間）', 'CAISBAgCEAE%3D'],
-  ['week', '今週', 'CAISBAgDEAE%3D'],
-  ['all', '指定なし', 'CAISAhAB']
+  ['today', '今日（24時間）', 'CAISBAgCEAE%3D', 1],
+  ['week', '今週', 'CAISBAgDEAE%3D', 7],
+  ['all', '指定なし', 'CAISAhAB', 0]
 ];
+const CMT_SITES = [['yt', 'YouTube'], ['x', 'X'], ['th', 'Threads']];
 const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 let cmtRange = lsGet('rho_cmt_range', 'today');
+let cmtSite = lsGet('rho_cmt_site', 'yt');
 
-// 今日開いた検索ワード（この端末だけ・日付が変わるとリセット）
+// 検索URL。Xは「最新」タブ＋返信を除く。期間は since_time（いまから24時間／7日前）で絞る
+function cmtUrl(w, range) {
+  if (cmtSite === 'th') return 'https://www.threads.com/search?q=' + encodeURIComponent(w) + '&serp_type=recent';
+  if (cmtSite === 'x') {
+    const op = range[3] ? ' since_time:' + Math.floor(Date.now() / 1000 - range[3] * 86400) : '';
+    return 'https://x.com/search?q=' + encodeURIComponent(w + op + ' -filter:replies') + '&src=typed_query&f=live';
+  }
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(w) + '&sp=' + range[2];
+}
+
+// 今日開いた検索ワード（この端末だけ・YouTube／Xは別々・日付が変わるとリセット）
 function cmtOpened() {
-  const t = data ? data.today : '';
-  try { const o = JSON.parse(lsGet('rho_cmt_opened', '{}')); return o.day === t ? o : { day: t, words: [] }; } catch (e) { return { day: t, words: [] }; }
+  const t = data ? data.today : '', key = 'rho_cmt_opened_' + cmtSite;
+  try { const o = JSON.parse(lsGet(key, '{}')); return o.day === t ? o : { day: t, words: [] }; } catch (e) { return { day: t, words: [] }; }
+}
+
+function cmtSeg(items, cur, onPick) {
+  const seg = el('div', 'seg');
+  items.forEach(([k, label]) => {
+    const b = el('button', cur === k ? 'active' : '', label);
+    b.type = 'button';
+    b.onclick = () => onPick(k);
+    seg.append(b);
+  });
+  return seg;
 }
 
 function renderComment(list) {
-  const seg = el('div', 'seg');
-  CMT_RANGES.forEach(([k, label]) => {
-    const b = el('button', cmtRange === k ? 'active' : '', label);
-    b.type = 'button';
-    b.onclick = () => { cmtRange = k; lsSet('rho_cmt_range', k); render(); };
-    seg.append(b);
-  });
-  list.append(seg);
+  list.append(cmtSeg(CMT_SITES, cmtSite, k => { cmtSite = k; lsSet('rho_cmt_site', k); render(); }));
+  if (cmtSite !== 'th') list.append(cmtSeg(CMT_RANGES, cmtRange, k => { cmtRange = k; lsSet('rho_cmt_range', k); render(); }));
 
-  const sp = (CMT_RANGES.find(r => r[0] === cmtRange) || CMT_RANGES[0])[2];
+  const range = CMT_RANGES.find(r => r[0] === cmtRange) || CMT_RANGES[0];
   const opened = cmtOpened();
   const total = CMT_GROUPS.reduce((n, g) => n + g[1].length, 0);
-  list.append(el('p', 'yt-head', `タップでYouTubeの検索結果を新しい順で開くよ。今日開いた数 ${opened.words.length}/${total}`));
+  const how = cmtSite === 'x' ? 'Xの検索結果を「最新」で開くよ（返信は除外）'
+    : cmtSite === 'th' ? 'Threadsの検索結果を「最近」で開くよ（Threadsは期間で絞れないので新しい順だけ）'
+    : 'YouTubeの検索結果を新しい順で開くよ';
+  list.append(el('p', 'yt-head', `タップで${how}。今日開いた数 ${opened.words.length}/${total}`));
 
   for (const [title, words] of CMT_GROUPS) {
     list.append(groupTitle(`${title}　${words.length}件`));
@@ -631,15 +651,16 @@ function renderComment(list) {
     words.forEach(w => {
       const done = opened.words.includes(w);
       const a = el('a', 'cmt' + (done ? ' is-opened' : ''));
-      a.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(w) + '&sp=' + sp;
+      a.href = cmtUrl(w, range);
       a.target = '_blank';
       a.rel = 'noopener';
       a.append(el('span', 'cmt-w', w));
       if (done) a.append(el('span', 'cmt-mark', '開いた'));
       a.onclick = () => {
+        a.href = cmtUrl(w, range);   // 時間で絞るので押した瞬間のURLにする
         const o = cmtOpened();
         if (!o.words.includes(w)) o.words.push(w);
-        lsSet('rho_cmt_opened', JSON.stringify(o));
+        lsSet('rho_cmt_opened_' + cmtSite, JSON.stringify(o));
         setTimeout(render, 300);
       };
       grid.append(a);
