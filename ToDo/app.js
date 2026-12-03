@@ -7,6 +7,13 @@ const PRI = { '最優先': 4, '高': 3, '中': 2, '低': 1 };
 let data = null;      // タスク・日課・勉強・買い物
 let yt = null;        // YouTube予約チェック（タブを開いたときに読む）
 let ytError = '';
+let sched = null;     // 予定（GASの schedule）
+let schedError = '';
+let schedRange = 'today';
+let rev = null;       // 収益（GASの revenue）
+let revError = '';
+let revMonth = '';
+let revBusy = false;
 let filter = 'today';
 let busy = false;
 const prev = {};      // 完了にする前の状態（チェックを外したとき元に戻す用）
@@ -60,6 +67,8 @@ async function load() {
     render();
     show(`スプレッドシートと同期しました（${timeNow()}）`);
     if (filter === 'youtube') loadYouTube();
+    loadSchedule();
+    if (filter === 'revenue') loadRevenue();
   } catch (e) {
     if (e.message === 'auth') { setKey(''); return needLogin('合言葉が違います。'); }
     show('読み込みエラー：' + e.message, true);
@@ -109,7 +118,7 @@ function render() {
   $('ring').textContent = left;
 
   $('sortRow').hidden = !(filter === 'today' || filter === 'tasks');
-  $('cmdForm').hidden = filter === 'youtube';
+  $('cmdForm').hidden = filter === 'youtube' || filter === 'schedule' || filter === 'revenue';
   if (HINTS[filter]) {
     $('cmd').placeholder = HINTS[filter][0];
     $('cmdHint').textContent = HINTS[filter][1] + '（先頭に「買い物 」「勉強 」でどのタブからでも追加）';
@@ -119,6 +128,9 @@ function render() {
   list.replaceChildren();
 
   if (filter === 'youtube') return renderYouTube(list);
+  if (filter === 'schedule') return renderSchedule(list);
+  if (filter === 'revenue') return renderRevenue(list);
+  if (filter === 'today') renderTodaySchedule(list, t);
 
   let groups = [];
   if (filter === 'today') {
@@ -147,7 +159,7 @@ function render() {
     if (!items.length) continue;
     list.append(groupTitle(`${title}　${items.length}件`), ...items.map(x => row(x, t)));
   }
-  if (!list.children.length) list.append(emptyBox('まだ何もありません。下の欄から追加できます ✍️'));
+  if (!list.querySelector('.task')) list.append(emptyBox('まだ何もありません。下の欄から追加できます ✍️'));
 }
 
 function groupTitle(text) {
@@ -282,6 +294,294 @@ function simpleRow(title, meta, badge) {
   return el;
 }
 
+/* ---------- 予定・収益（GASの schedule / revenue） ---------- */
+
+const yen = n => '¥' + Math.round(Number(n) || 0).toLocaleString('ja-JP');
+const addDays = (s, n) => ymd(new Date(new Date(s + 'T12:00:00+09:00').getTime() + n * 864e5));
+const monthOf = s => s.slice(0, 7);
+const monthEnd = ym => { const [y, m] = ym.split('-').map(Number); return ymd(new Date(Date.UTC(y, m, 0, 3))); };
+const shiftMonth = (ym, k) => { const [y, m] = ym.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + k, 1, 3)); return ymd(d).slice(0, 7); };
+const jpMonth = ym => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+// 予定は「今月の初め〜今日から7日後（または月末）」を1回で読み、画面側で 今日／今週／今月 に絞る
+async function loadSchedule() {
+  if (!data) return;
+  const t = data.today, ms = monthOf(t) + '-01';
+  const to = [monthEnd(monthOf(t)), addDays(t, 7)].sort().pop();
+  schedError = '';
+  try {
+    sched = await api({ action: 'schedule', from: ms, to });
+  } catch (e) {
+    sched = null;
+    schedError = e.message === 'unknown action' ? '予定機能のGASがまだ入っていません' : e.message;
+  }
+  render();
+}
+
+async function loadRevenue() {
+  if (!data) return;
+  if (!revMonth) revMonth = monthOf(data.today);
+  revError = '';
+  rev = null;
+  render();
+  try {
+    rev = await api({ action: 'revenue', month: revMonth });
+  } catch (e) {
+    rev = null;   // 失敗時は数字を出さない（古い数字や0円を見せない）
+    revError = e.message === 'unknown action' ? '収益機能のGASがまだ入っていません' : e.message;
+  }
+  render();
+}
+
+async function revRun(body, okMsg) {
+  if (revBusy) return;
+  revBusy = true;
+  render();
+  show('保存中…');
+  try {
+    const r = await api(body);
+    show(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+  } catch (e) {
+    show('保存できませんでした：' + e.message, true);
+  } finally {
+    revBusy = false;
+  }
+  await Promise.all([loadRevenue(), loadSchedule()]);
+}
+
+const STATUS_CLS = { '確定': 's-ok', '仮予約': 's-sub', '実施済み': 's-done', '実施確認待ち': 's-wait', 'キャンセル': 's-ng', '欠席': 's-ng', '要確認': 's-wait', '台帳未登録': 's-sub' };
+const TYPE_CLS = { 'EYS通常': 'k-eys', 'EYS体験': 'k-trial', 'RHO': 'k-rho', 'その他': 'k-etc' };
+
+function inRange(it, range, t) {
+  const end = it.endDate || it.date;
+  if (range === 'today') return it.date <= t && end >= t;
+  if (range === 'week') return end >= t && it.date <= addDays(t, 6);
+  return monthOf(it.date) === monthOf(t) || monthOf(end) === monthOf(t);
+}
+
+function evRow(it) {
+  const a = el('article', 'ev' + (it.status === 'キャンセル' ? ' is-cancel' : ''));
+  const tm = el('div', 'ev-time');
+  tm.append(el('b', '', it.allDay ? '終日' : it.start), el('span', '', it.allDay ? '' : '〜' + it.end));
+  const info = el('div', 'info');
+  info.append(el('div', 'name', it.title));
+  const tags = el('div', 'ev-tags');
+  tags.append(el('span', 'kind ' + (TYPE_CLS[it.type] || 'k-etc'), it.type));
+  if (it.status) tags.append(el('span', 'st ' + (STATUS_CLS[it.status] || 's-sub'), it.status));
+  if (it.service && it.status && it.status !== 'キャンセル') {
+    const money = it.confirmed > 0 ? `実績 ${yen(it.confirmed)}` : it.expected > 0 ? `見込 ${yen(it.expected)}` : '';
+    if (money) tags.append(el('span', 'ev-money' + (it.status === '台帳未登録' ? ' ref' : ''), money + (it.status === '台帳未登録' ? '（参考）' : '')));
+  }
+  info.append(tags);
+  if (it.note) info.append(el('div', 'memo', it.note));
+  a.append(tm, info);
+  return a;
+}
+
+function renderTodaySchedule(list, t) {
+  const box = el('section', 'today-sched');
+  box.append(el('div', 'group', '今日の予定'));
+  if (schedError) box.append(el('div', 'note-err', '予定を読み込めませんでした：' + schedError));
+  else if (!sched) box.append(el('div', 'note-sub', '予定を確認中…'));
+  else {
+    const items = sched.items.filter(it => inRange(it, 'today', t) && it.status !== 'キャンセル');
+    if (!items.length) box.append(el('div', 'note-sub', '今日の予定はありません'));
+    items.forEach(it => box.append(evRow(it)));
+  }
+  list.append(box);
+}
+
+function renderSchedule(list) {
+  const t = data.today;
+  const seg = el('div', 'seg');
+  [['today', '今日'], ['week', '今週'], ['month', '今月']].forEach(([k, label]) => {
+    const b = el('button', schedRange === k ? 'active' : '', label);
+    b.type = 'button';
+    b.onclick = () => { schedRange = k; render(); };
+    seg.append(b);
+  });
+  list.append(seg);
+  if (schedError) return list.append(emptyBox('予定を読み込めませんでした：' + schedError));
+  if (!sched) return list.append(emptyBox('予定を確認中…'));
+
+  const items = sched.items.filter(it => inRange(it, schedRange, t));
+  if (!items.length) return list.append(emptyBox('この期間の予定はありません'));
+  let day = '';
+  for (const it of items) {
+    const d = schedRange === 'today' ? t : (it.date < t && it.endDate >= t ? t : it.date);
+    if (d !== day) {
+      day = d;
+      list.append(groupTitle(mdw(d + ' ').trim() + (d === t ? '　今日' : '')));
+    }
+    list.append(evRow(it));
+  }
+  list.append(el('p', 'yt-head', `Googleカレンダー＋受付不可シート（${sched.checkedAt} 確認）。収益は台帳に登録されたレッスンだけ集計します`));
+}
+
+function bigCard(r) {
+  const c = el('section', 'rev-hero');
+  const head = el('div', 'rev-head');
+  const prevB = el('button', 'rev-nav', '‹'); prevB.type = 'button'; prevB.setAttribute('aria-label', '前の月');
+  const nextB = el('button', 'rev-nav', '›'); nextB.type = 'button'; nextB.setAttribute('aria-label', '次の月');
+  prevB.onclick = () => { revMonth = shiftMonth(revMonth, -1); loadRevenue(); };
+  nextB.onclick = () => { revMonth = shiftMonth(revMonth, 1); loadRevenue(); };
+  head.append(prevB, el('span', 'rev-month', jpMonth(revMonth)), nextB);
+  c.append(head);
+  if (!r) return c;
+  c.append(el('div', 'rev-label', '見込み合計（確定＋予定）'), el('div', 'rev-total', yen(r.all.total)));
+  const three = el('div', 'rev-three');
+  [['確定（実施済み）', r.all.confirmed, r.all.doneCount], ['予定（未実施）', r.all.planned, r.all.plannedCount], ['キャンセル', null, r.all.cancelCount]].forEach(([l, v, n]) => {
+    const d = el('div');
+    d.append(el('span', '', `${l} ${n}件`), el('b', '', v === null ? '−' : yen(v)));
+    three.append(d);
+  });
+  c.append(three);
+  return c;
+}
+
+function goalCard(r) {
+  const c = el('section', 'card');
+  c.append(el('div', 'group', '月収目標'));
+  if (r.goal) {
+    const pct = Math.round(r.all.total / r.goal * 100), pd = Math.round(r.all.confirmed / r.goal * 100);
+    c.append(el('div', 'goal-line', `目標 ${yen(r.goal)} ・ 見込み ${pct}% ・ 確定 ${pd}%`));
+    const bar = el('div', 'goal-bar');
+    const b1 = el('span', 'g-done'); b1.style.width = Math.min(100, pd) + '%';
+    const b2 = el('span', 'g-plan'); b2.style.width = Math.max(0, Math.min(100, pct) - Math.min(100, pd)) + '%';
+    bar.append(b1, b2);
+    c.append(bar, el('div', 'memo', `目標まであと ${yen(Math.max(0, r.goal - r.all.total))}（見込みベース）`));
+  } else {
+    c.append(el('div', 'memo', 'この月の目標は未設定です（途中の月は自動で決めません）'));
+  }
+  const f = el('form', 'form');
+  const inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1000'; inp.inputMode = 'numeric';
+  inp.placeholder = r.goal ? String(r.goal) : '例：100000'; inp.setAttribute('aria-label', jpMonth(revMonth) + 'の目標額');
+  const b = el('button', '', r.goal ? '目標を変更' : '目標を設定'); b.type = 'submit'; b.disabled = revBusy;
+  f.append(inp, b);
+  f.onsubmit = e => {
+    e.preventDefault();
+    const v = inp.value.trim();
+    if (v === '' || Number(v) < 0) return show('目標額を数字で入れてね', true);
+    revRun({ action: 'setGoal', month: revMonth, amount: Number(v) }, `${jpMonth(revMonth)}の目標を ${yen(v)} にしました`);
+  };
+  c.append(f);
+  return c;
+}
+
+function splitCard(r) {
+  const c = el('section', 'card');
+  c.append(el('div', 'group', '内訳'));
+  [['EYS音楽教室', r.eys, 'k-eys'], ['RHOボイトレ', r.rho, 'k-rho']].forEach(([n, s, k]) => {
+    const row = el('div', 'split');
+    const l = el('div', 'info');
+    l.append(el('div', 'name', n), el('div', 'meta', `確定 ${yen(s.confirmed)}（${s.doneCount}件） ・ 予定 ${yen(s.planned)}（${s.plannedCount}件）`));
+    row.append(el('span', 'kind ' + k, n.slice(0, 3)), l, el('b', 'split-sum', yen(s.total)));
+    c.append(row);
+  });
+  return c;
+}
+
+function trendCard(r) {
+  const c = el('section', 'card');
+  c.append(el('div', 'group', '月間の推移'));
+  const max = Math.max(1, ...r.trend.map(x => Math.max(x.confirmed + x.planned, x.goal || 0)));
+  r.trend.forEach(x => {
+    const row = el('div', 'tr-row' + (x.month === revMonth ? ' cur' : ''));
+    row.append(el('span', 'tr-m', `${Number(x.month.slice(5))}月`));
+    const bar = el('div', 'tr-bar');
+    const d = el('span', 'g-done'); d.style.width = (x.confirmed / max * 100) + '%';
+    const p = el('span', 'g-plan'); p.style.width = (x.planned / max * 100) + '%';
+    bar.append(d, p);
+    if (x.goal) { const g = el('i', 'tr-goal'); g.style.left = Math.min(100, x.goal / max * 100) + '%'; g.title = '目標 ' + yen(x.goal); bar.append(g); }
+    row.append(bar, el('span', 'tr-v', yen(x.confirmed + x.planned)));
+    c.append(row);
+  });
+  c.append(el('div', 'legend', '濃い棒＝確定　薄い棒＝予定　縦線＝目標'));
+  return c;
+}
+
+function ledgerRow(x) {
+  const a = el('article', 'ev');
+  const tm = el('div', 'ev-time');
+  const wd = '日月火水木金土'[new Date(x.date + 'T12:00:00+09:00').getDay()];
+  tm.append(el('b', '', `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))}(${wd})`), el('span', '', x.start));
+  const info = el('div', 'info');
+  info.append(el('div', 'name', `${x.service} ${x.kind}`));
+  const tags = el('div', 'ev-tags');
+  tags.append(el('span', 'st ' + (STATUS_CLS[x.status] || 's-sub'), x.status));
+  if (x.join) tags.append(el('span', 'st s-done', '入会＋'));
+  if (x.other) tags.append(el('span', 'st s-done', 'パーフェクト＋'));
+  info.append(tags);
+  if (x.review || x.note) info.append(el('div', 'memo', x.review || x.note));
+  const acts = el('div', 'acts');
+  const btn = (label, set, msg) => {
+    const b = el('button', 'mini', label); b.type = 'button'; b.disabled = revBusy;
+    b.onclick = () => revRun({ action: 'ledgerUpdate', id: x.id, set }, msg);
+    acts.append(b);
+  };
+  if (x.status === '実施確認待ち') {
+    btn('実施済み', { done: '実施済み' }, '実施済みにしました');
+    btn('欠席', { done: '欠席' }, '欠席にしました（報酬は要確認）');
+    btn('キャンセル', { booking: 'キャンセル' }, 'キャンセルにしました');
+  }
+  if (x.service === 'EYS' && x.kind === '体験' && x.done === '実施済み') {
+    btn(x.join ? '入会を取消' : '入会成立', { join: !x.join }, '入会加算を更新しました');
+    btn(x.other ? 'パーフェクト取消' : 'パーフェクト', { perfect: !x.other }, 'パーフェクト加算を更新しました');
+  }
+  if (x.review) btn('確認済み', { clearReview: true }, '要確認を外しました');
+  info.append(acts);
+  a.append(tm, info);
+  return a;
+}
+
+function ratesCard(r) {
+  const d = el('details', 'card');
+  d.append(el('summary', 'group', '単価の設定'));
+  const LABEL = { 'EYS_通常': 'EYS 通常レッスン', 'EYS_体験': 'EYS 体験出席', 'EYS_入会加算': 'EYS 入会加算', 'EYS_パーフェクト加算': 'EYS パーフェクト加算', 'RHO_通常60分': 'RHO 通常60分', 'RHO_無料相談': 'RHO 無料相談' };
+  r.rates.forEach(x => {
+    const f = el('form', 'form rate');
+    f.append(el('label', 'rate-l', LABEL[x.key] || x.key));
+    const inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.value = x.value; inp.inputMode = 'numeric';
+    inp.setAttribute('aria-label', LABEL[x.key] || x.key);
+    const b = el('button', '', '保存'); b.type = 'submit'; b.disabled = revBusy;
+    f.append(inp, b);
+    f.onsubmit = e => {
+      e.preventDefault();
+      if (inp.value === '' || Number(inp.value) < 0) return show('金額を数字で入れてね', true);
+      revRun({ action: 'setRate', key: x.key, value: Number(inp.value) }, res => `${LABEL[x.key]}を ${yen(inp.value)} にしました` + (res.changed ? `（今後の未実施 ${res.changed}件も更新）` : ''));
+    };
+    d.append(f);
+  });
+  d.append(el('div', 'memo', 'EYSのランクが変わったら「EYS 通常レッスン」を変更。過去・実施済みの金額は変わりません'));
+  return d;
+}
+
+function renderRevenue(list) {
+  if (!revMonth) revMonth = monthOf(data.today);
+  list.append(bigCard(rev));
+  if (revError) return list.append(emptyBox('収益を読み込めませんでした：' + revError));
+  if (!rev) return list.append(emptyBox('収益を計算中…'));
+
+  const tools = el('div', 'rev-tools');
+  const sync = el('button', 'subtle', 'カレンダーから台帳を更新'); sync.type = 'button'; sync.disabled = revBusy;
+  sync.onclick = () => revRun({ action: 'revenueSync' }, r => `台帳を更新：追加 ${r.added}件・変更 ${r.updated}件・要確認 ${r.review}件`);
+  tools.append(sync);
+  if (rev.pending.some(x => x.kind === '通常' || x.kind === '通常60分')) {
+    const bulk = el('button', 'subtle', '過ぎた通常レッスンを実施済みに'); bulk.type = 'button'; bulk.disabled = revBusy;
+    bulk.onclick = () => revRun({ action: 'ledgerUpdate', bulkDonePast: true }, r => `${r.changed}件を実施済みにしました`);
+    tools.append(bulk);
+  }
+  list.append(tools);
+
+  list.append(goalCard(rev), splitCard(rev), trendCard(rev));
+  if (rev.pending.length) { list.append(groupTitle(`実施確認待ち　${rev.pending.length}件（予定収益として数えています）`)); rev.pending.forEach(x => list.append(ledgerRow(x))); }
+  if ((rev.trials || []).length) { list.append(groupTitle(`EYS体験の加算（入会・パーフェクト）　${rev.trials.length}件`)); rev.trials.forEach(x => list.append(ledgerRow(x))); }
+  if (rev.review.length) { list.append(groupTitle(`要確認　${rev.review.length}件`)); rev.review.forEach(x => list.append(ledgerRow(x))); }
+  list.append(ratesCard(rev));
+  list.append(el('p', 'yt-head', `「レッスン収益台帳」から計算（${rev.checkedAt}）。EYSの金額は推計で、公式の支払額とずれることがあります`));
+}
+
 /* ---------- 書きこみ ---------- */
 
 async function run(body, okMsg) {
@@ -382,6 +682,8 @@ window.addEventListener('DOMContentLoaded', () => {
       filter = b.dataset.f;
       document.querySelectorAll('.tabs button').forEach(o => o.classList.toggle('active', o === b));
       if (filter === 'youtube' && !yt && !ytError) loadYouTube();
+      if (filter === 'schedule' && !sched && !schedError) loadSchedule();
+      if (filter === 'revenue' && !rev && !revError) loadRevenue();
       render();
     };
   });
