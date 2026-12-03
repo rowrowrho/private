@@ -314,7 +314,7 @@ async function loadSchedule() {
     sched = await api({ action: 'schedule', from: ms, to });
   } catch (e) {
     sched = null;
-    schedError = e.message === 'unknown action' ? '予定機能のGASがまだ入っていません' : e.message;
+    schedError = /unknown action|不明な操作/.test(e.message) ? '予定機能のGASがまだ入っていません' : e.message;
   }
   render();
 }
@@ -329,7 +329,7 @@ async function loadRevenue() {
     rev = await api({ action: 'revenue', month: revMonth });
   } catch (e) {
     rev = null;   // 失敗時は数字を出さない（古い数字や0円を見せない）
-    revError = e.message === 'unknown action' ? '収益機能のGASがまだ入っていません' : e.message;
+    revError = /unknown action|不明な操作/.test(e.message) ? '収益機能のGASがまだ入っていません' : e.message;
   }
   render();
 }
