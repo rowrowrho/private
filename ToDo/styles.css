@@ -144,3 +144,12 @@ details.card summary { cursor: pointer; padding: 10px 0 0; }
 @media (max-width: 420px) { .rate-l { flex-basis: 100%; } .rate { flex-wrap: wrap; } .rev-three b { font-size: 15px; } }
 .card .form button, .rate button { white-space: nowrap; flex: none; }
 .card .form input { min-width: 0; }
+
+/* ---------- コメント巡回（追加） ---------- */
+.cmt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cmt { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; padding: 10px 12px;
+  background: #fff; border-radius: 12px; box-shadow: 0 1px 2px #0001; color: #14263f; text-decoration: none; font-size: 14px; font-weight: 700; }
+.cmt:active { background: #e3e9f2; }
+.cmt-w { min-width: 0; word-break: break-word; }
+.cmt.is-opened { background: #f5f7fb; color: #6a7a8f; font-weight: 500; }
+.cmt-mark { flex: none; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; color: #2c5b34; background: #e3f1e6; border: 1px solid #2c5b34; }
