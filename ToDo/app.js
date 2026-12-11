@@ -260,27 +260,35 @@ function renderChannel(list, c) {
     const extra = c.scheduled.filter(v => !c.slots.some(s => s.video === v.title && s.videoAt === v.at));
     if (extra.length) {
       list.append(groupTitle('そのほかの予約'));
-      extra.forEach(v => list.append(simpleRow(v.title, mdw(v.at) + ' 公開予定' + (v.kind ? ' · ' + v.kind : ''))));
+      extra.forEach(v => list.append(simpleRow(v.title, mdw(v.at) + ' 公開予定' + (v.kind ? ' · ' + v.kind : ''), null, v.url)));
     }
   } else if (c.scheduled.length) {
     list.append(groupTitle('予約中の動画'));
-    c.scheduled.forEach(v => list.append(simpleRow(v.title, mdw(v.at) + ' 公開予定' + (v.kind ? ' · ' + v.kind : ''), ['slot-ok', '予約済み'])));
+    c.scheduled.forEach(v => list.append(simpleRow(v.title, mdw(v.at) + ' 公開予定' + (v.kind ? ' · ' + v.kind : ''), ['slot-ok', '予約済み'], v.url)));
   }
 
   if (c.recent.length) {
     list.append(groupTitle('最近公開した動画'));
-    c.recent.forEach(v => list.append(simpleRow(v.title, mdw(v.at) + ' 公開' + (v.kind ? ' · ' + v.kind : ''))));
+    c.recent.forEach(v => list.append(simpleRow(v.title,
+      mdw(v.at) + ' 公開' + (v.kind ? ' · ' + v.kind : '') + (v.views !== '' && v.views != null && !v.passed ? ` · ${Number(v.views).toLocaleString('ja-JP')}回再生` : ''),
+      v.passed ? ['slot-ok', '公開済み（予約日経過）'] : null, v.url)));
   }
 }
 
-function simpleRow(title, meta, badge) {
+function simpleRow(title, meta, badge, url) {
   const el = document.createElement('article');
   el.className = 'task plain';
   const info = document.createElement('div');
   info.className = 'info';
-  const n = document.createElement('div');
+  const n = document.createElement(url ? 'a' : 'div');
   n.className = 'name';
   n.textContent = title;
+  if (url && /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(url)) {
+    n.href = url;
+    n.target = '_blank';
+    n.rel = 'noopener';
+    n.style.color = 'inherit';
+  }
   const m = document.createElement('div');
   m.className = 'meta';
   m.textContent = meta;
@@ -585,15 +593,14 @@ function renderRevenue(list) {
 
 /* ---------- コメント巡回（YouTube検索をワンタップで開く） ---------- */
 
-const CMT_GROUPS = [
-  ['歌ってみた・歌い手', ['歌ってみた', '歌ってみた 初投稿', '新人歌い手', '歌ってみた cover', '歌い手 新曲', '歌ってみた オリジナルMV',
-    '歌ってみた 高音系男子', '歌ってみた 原キー', '歌ってみた MIXなし', '歌ってみた 一発録り', '歌ってみた アカペラ', '歌ってみた セルフMIX',
-    '歌ってみた 生歌', '歌ってみた 低音男子', '歌ってみた 高音女子', '歌ってみた ライブ映像', '歌ってみた アドバイス募集', '歌い手 歌唱力向上',
-    '歌ってみた 練習中', '歌 上達記録', '歌い手 成長記録', '歌ってみた リベンジ']],
-  ['曲名', ['テトリス 歌ってみた', 'モニタリング 歌ってみた', 'メズマライザー 歌ってみた', 'オーバーライド 歌ってみた', 'ダーリン 歌ってみた',
-    'ロウワー 歌ってみた', 'フォニイ 歌ってみた', '酔いどれ知らず 歌ってみた', 'エゴロック 歌ってみた', '神っぽいな 歌ってみた',
-    'ラヴィ 歌ってみた', 'ヴィラン 歌ってみた']]
-];
+// 検索ワード：YouTubeは歌ってみた系、X・Threadsは悩み系
+const CMT_WORDS = {
+  yt: ['歌ってみた', '歌ってみた 初投稿', '歌ってみた アカペラ', '歌ってみた cover', '新人歌い手', '一発録り', '成長記録'],
+  sns: ['ミックスボイス 出ない', 'ミックスボイス 無理', '高音', '歌 上手くなりたい', 'ボイトレ', 'ボイトレ 気になる']
+};
+const cmtGroups = () => cmtSite === 'yt'
+  ? [['YouTube 検索ワード', CMT_WORDS.yt]]
+  : [[(cmtSite === 'x' ? 'X' : 'Threads') + ' 検索ワード', CMT_WORDS.sns]];
 // YouTube検索のフィルタ：どれも「アップロード日の新しい順」＋「動画のみ」
 const CMT_RANGES = [
   ['today', '今日（24時間）', 'CAISBAgCEAE%3D', 1],
@@ -639,13 +646,15 @@ function renderComment(list) {
 
   const range = CMT_RANGES.find(r => r[0] === cmtRange) || CMT_RANGES[0];
   const opened = cmtOpened();
-  const total = CMT_GROUPS.reduce((n, g) => n + g[1].length, 0);
+  const groups = cmtGroups();
+  const total = groups.reduce((n, g) => n + g[1].length, 0);
   const how = cmtSite === 'x' ? 'Xの検索結果を「最新」で開くよ（返信は除外）'
     : cmtSite === 'th' ? 'Threadsの検索結果を「最近」で開くよ（Threadsは期間で絞れないので新しい順だけ）'
     : 'YouTubeの検索結果を新しい順で開くよ';
-  list.append(el('p', 'yt-head', `タップで${how}。今日開いた数 ${opened.words.length}/${total}`));
+  const doneCount = opened.words.filter(w => groups.some(g => g[1].includes(w))).length;
+  list.append(el('p', 'yt-head', `タップで${how}。今日開いた数 ${doneCount}/${total}`));
 
-  for (const [title, words] of CMT_GROUPS) {
+  for (const [title, words] of groups) {
     list.append(groupTitle(`${title}　${words.length}件`));
     const grid = el('div', 'cmt-grid');
     words.forEach(w => {
