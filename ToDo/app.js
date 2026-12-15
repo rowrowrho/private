@@ -10,10 +10,14 @@ let ytError = '';
 let sched = null;     // 予定（GASの schedule）
 let schedError = '';
 let schedRange = 'today';
+let schedLoading = false;
+let schedSeq = 0;      // 古い取得が後から返ってきても上書きしないための番号
+let loadSeq = 0;
 let rev = null;       // 収益（GASの revenue）
 let revError = '';
 let revMonth = '';
 let revBusy = false;
+let revFilter = 'all';   // 月間明細の絞り込み（すべて／実施済み／予約済み／キャンセル）
 let filter = 'today';
 let busy = false;
 const prev = {};      // 完了にする前の状態（チェックを外したとき元に戻す用）
@@ -60,8 +64,11 @@ async function load() {
   if (!getKey()) return needLogin();
 
   show('読み込み中…');
+  const my = ++loadSeq;
   try {
-    data = await api({ action: 'list' });
+    const d = await api({ action: 'list' });
+    if (my !== loadSeq) return;           // もっと新しい読み込みが始まっていたら捨てる
+    data = d;
     $('login').hidden = true;
     $('app').hidden = false;
     render();
@@ -318,14 +325,21 @@ async function loadSchedule() {
   if (!data) return;
   const t = data.today, ms = monthOf(t) + '-01';
   const to = [monthEnd(monthOf(t)), addDays(t, 7)].sort().pop();
-  schedError = '';
-  try {
-    sched = await api({ action: 'schedule', from: ms, to });
-  } catch (e) {
-    sched = null;
-    schedError = /unknown action|不明な操作/.test(e.message) ? '予定機能のGASがまだ入っていません' : e.message;
-  }
+  const my = ++schedSeq;
+  schedLoading = true;
   render();
+  try {
+    const r = await api({ action: 'schedule', from: ms, to });
+    if (my !== schedSeq) return;          // もっと新しい取得が始まっていたら捨てる
+    sched = r;
+    schedError = '';
+  } catch (e) {
+    if (my !== schedSeq) return;
+    // 失敗しても前のデータは消さない（「予定はありません」と誤表示しないため）
+    schedError = /unknown action|不明な操作/.test(e.message) ? '予定機能のGASがまだ入っていません' : e.message;
+  } finally {
+    if (my === schedSeq) { schedLoading = false; render(); }
+  }
 }
 
 async function loadRevenue() {
@@ -388,11 +402,19 @@ function evRow(it) {
   return a;
 }
 
+function schedStateNote() {
+  if (schedLoading) return el('div', 'note-sub', sched ? `最新の予定を取得中…（いまの表示は ${sched.checkedAt.slice(11)} 時点）` : '予定を取得中…');
+  if (schedError) return el('div', 'note-err', '予定を取得できませんでした：' + schedError + (sched ? `（表示は ${sched.checkedAt.slice(11)} 時点のもの）` : ''));
+  if (sched) return el('div', 'note-sub', `${sched.checkedAt.slice(11)} に取得`);
+  return null;
+}
+
 function renderTodaySchedule(list, t) {
   const box = el('section', 'today-sched');
   box.append(el('div', 'group', '今日の予定'));
-  if (schedError) box.append(el('div', 'note-err', '予定を読み込めませんでした：' + schedError));
-  else if (!sched) box.append(el('div', 'note-sub', '予定を確認中…'));
+  const note = schedStateNote();
+  if (note) box.append(note);
+  if (!sched) { /* 取得前・失敗時は「予定はありません」と出さない */ }
   else {
     const items = sched.items.filter(it => inRange(it, 'today', t) && it.status !== 'キャンセル');
     if (!items.length) box.append(el('div', 'note-sub', '今日の予定はありません'));
@@ -411,8 +433,9 @@ function renderSchedule(list) {
     seg.append(b);
   });
   list.append(seg);
-  if (schedError) return list.append(emptyBox('予定を読み込めませんでした：' + schedError));
-  if (!sched) return list.append(emptyBox('予定を確認中…'));
+  const note = schedStateNote();
+  if (note) list.append(note);
+  if (!sched) return list.append(emptyBox(schedError ? '予定を表示できません（↻ 更新でもう一度）' : '予定を取得中…'));
 
   const items = sched.items.filter(it => inRange(it, schedRange, t));
   if (!items.length) return list.append(emptyBox('この期間の予定はありません'));
@@ -566,6 +589,62 @@ function ratesCard(r) {
   return d;
 }
 
+// 月間レッスン明細：上の集計と同じ台帳の行を1件ずつ見せる
+const DL_FILTERS = [['all', 'すべて'], ['done', '実施済み'], ['planned', '予約済み'], ['cancel', 'キャンセル']];
+function dlGroup(x) {
+  if (x.booking === 'キャンセル') return 'cancel';
+  if (x.done === '実施済み') return 'done';
+  if (x.done === '欠席') return 'absent';
+  return 'planned';
+}
+function dlLabel(x) {
+  const g = dlGroup(x);
+  if (g === 'cancel') return ['キャンセル', 's-ng'];
+  if (g === 'done') return ['実施済み', 's-done'];
+  if (g === 'absent') return ['欠席', 's-ng'];
+  if (x.status === '実施確認待ち') return ['実施確認待ち', 's-wait'];
+  return [x.status === '仮予約' ? '仮予約' : '予約済み', 's-ok'];
+}
+function detailCard(r) {
+  const box = el('section', 'card dl');
+  const rows = r.rows || [];
+  box.append(el('div', 'group', `月間レッスン明細　${rows.length}件`));
+  const seg = el('div', 'seg');
+  DL_FILTERS.forEach(([k, label]) => {
+    const n = k === 'all' ? rows.length : rows.filter(x => dlGroup(x) === k).length;
+    const b = el('button', revFilter === k ? 'active' : '', `${label} ${n}`);
+    b.type = 'button';
+    b.onclick = () => { revFilter = k; render(); };
+    seg.append(b);
+  });
+  box.append(seg);
+  const shown = rows.filter(x => revFilter === 'all' || dlGroup(x) === revFilter);
+  if (!shown.length) box.append(el('div', 'note-sub', 'この条件のレッスンはありません'));
+  shown.forEach(x => {
+    const g = dlGroup(x), [label, cls] = dlLabel(x);
+    const row = el('div', 'dl-row dl-' + g);
+    const wd = '日月火水木金土'[new Date(x.date + 'T12:00:00+09:00').getDay()];
+    const when = el('div', 'dl-when');
+    when.append(el('b', '', `${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))}(${wd})`), el('span', '', `${x.start}〜${x.end}`));
+    const mid = el('div', 'dl-mid');
+    const type = x.service === 'EYS' ? 'EYS' + (x.kind === '体験' ? '体験' : '通常') : x.service + (x.kind === '無料相談' ? ' 無料相談' : '');
+    const top = el('div', 'dl-top');
+    top.append(el('span', 'kind ' + (TYPE_CLS[x.service === 'EYS' ? type : 'RHO'] || 'k-etc'), type), el('span', 'st ' + cls, label));
+    const add = Number(x.add) || 0;
+    mid.append(top, el('div', 'dl-sub', `基本 ${yen(x.base)}` + (add ? `　加算 ${yen(add)}` : '') + `　${x.booking}・${x.done}`));
+    const amt = el('div', 'dl-amt', g === 'cancel' || g === 'absent' ? '¥0' : yen(x.amount));
+    amt.append(el('small', '', g === 'done' ? '確定' : g === 'planned' ? '予定' : '対象外'));
+    row.append(when, mid, amt);
+    box.append(row);
+  });
+  // 明細の合計（キャンセル・欠席を除く）と、上の見込み合計が一致するか
+  const sumAll = rows.filter(x => dlGroup(x) === 'done' || dlGroup(x) === 'planned').reduce((t, x) => t + (Number(x.amount) || 0), 0);
+  const ok = sumAll === r.all.total;
+  box.append(el('div', ok ? 'note-sub dl-sum' : 'note-err dl-sum',
+    `明細の合計 ${yen(sumAll)}（確定＋予定）` + (ok ? '　＝ 上の見込み合計と一致' : `　⚠ 上の見込み合計 ${yen(r.all.total)} と合いません`)));
+  return box;
+}
+
 function renderRevenue(list) {
   if (!revMonth) revMonth = monthOf(data.today);
   list.append(bigCard(rev));
@@ -583,7 +662,7 @@ function renderRevenue(list) {
   }
   list.append(tools);
 
-  list.append(goalCard(rev), splitCard(rev), trendCard(rev));
+  list.append(goalCard(rev), detailCard(rev), splitCard(rev), trendCard(rev));
   if (rev.pending.length) { list.append(groupTitle(`実施確認待ち　${rev.pending.length}件（予定収益として数えています）`)); rev.pending.forEach(x => list.append(ledgerRow(x))); }
   if ((rev.trials || []).length) { list.append(groupTitle(`EYS体験の加算（入会・パーフェクト）　${rev.trials.length}件`)); rev.trials.forEach(x => list.append(ledgerRow(x))); }
   if (rev.review.length) { list.append(groupTitle(`要確認　${rev.review.length}件`)); rev.review.forEach(x => list.append(ledgerRow(x))); }
@@ -778,7 +857,7 @@ window.addEventListener('DOMContentLoaded', () => {
       filter = b.dataset.f;
       document.querySelectorAll('.tabs button').forEach(o => o.classList.toggle('active', o === b));
       if (filter === 'youtube' && !yt && !ytError) loadYouTube();
-      if (filter === 'schedule' && !sched && !schedError) loadSchedule();
+      if (filter === 'schedule' || filter === 'today') loadSchedule();   // 開くたびに最新を取り直す
       if (filter === 'revenue' && !rev && !revError) loadRevenue();
       render();
     };
