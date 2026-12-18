@@ -373,7 +373,7 @@ async function revRun(body, okMsg) {
   await Promise.all([loadRevenue(), loadSchedule()]);
 }
 
-const STATUS_CLS = { '確定': 's-ok', '仮予約': 's-sub', '実施済み': 's-done', '実施確認待ち': 's-wait', 'キャンセル': 's-ng', '欠席': 's-ng', '要確認': 's-wait', '台帳未登録': 's-sub' };
+const STATUS_CLS = { '確定': 's-ok', '仮予約': 's-sub', '実施済み': 's-done', '実施確認待ち': 's-wait', 'キャンセル': 's-ng', '欠席': 's-wait', '当日欠席': 's-done', '事前連絡欠席': 's-ng', '要確認': 's-wait', '台帳未登録': 's-sub' };
 const TYPE_CLS = { 'EYS通常': 'k-eys', 'EYS体験': 'k-trial', 'RHO': 'k-rho', 'その他': 'k-etc' };
 
 function inRange(it, range, t) {
@@ -554,8 +554,13 @@ function ledgerRow(x) {
   };
   if (x.status === '実施確認待ち') {
     btn('実施済み', { done: '実施済み' }, '実施済みにしました');
-    btn('欠席', { done: '欠席' }, '欠席にしました（報酬は要確認）');
+    btn('当日欠席', { done: '当日欠席' }, '当日欠席にしました（EYS通常は報酬あり）');
+    btn('事前連絡の欠席', { done: '事前連絡欠席' }, '事前連絡の欠席にしました（報酬なし）');
     btn('キャンセル', { booking: 'キャンセル' }, 'キャンセルにしました');
+  }
+  if (x.done === '欠席') {   // 旧データの「欠席」は当日か事前かを選び直す
+    btn('当日欠席', { done: '当日欠席' }, '当日欠席にしました（EYS通常は報酬あり）');
+    btn('事前連絡の欠席', { done: '事前連絡欠席' }, '事前連絡の欠席にしました（報酬なし）');
   }
   if (x.service === 'EYS' && x.kind === '体験' && x.done === '実施済み') {
     btn(x.join ? '入会を取消' : '入会成立', { join: !x.join }, '入会加算を更新しました');
@@ -594,14 +599,17 @@ const DL_FILTERS = [['all', 'すべて'], ['done', '実施済み'], ['planned', 
 function dlGroup(x) {
   if (x.booking === 'キャンセル') return 'cancel';
   if (x.done === '実施済み') return 'done';
-  if (x.done === '欠席') return 'absent';
+  if (x.done === '当日欠席') return Number(x.amount) > 0 ? 'done' : 'absent';   // EYS通常の当日欠席は報酬あり＝確定に入る
+  if (x.done === '欠席' || x.done === '事前連絡欠席') return 'absent';
   return 'planned';
 }
 function dlLabel(x) {
   const g = dlGroup(x);
   if (g === 'cancel') return ['キャンセル', 's-ng'];
+  if (x.done === '当日欠席') return ['当日欠席', g === 'done' ? 's-done' : 's-ng'];
   if (g === 'done') return ['実施済み', 's-done'];
-  if (g === 'absent') return ['欠席', 's-ng'];
+  if (x.done === '事前連絡欠席') return ['事前連絡の欠席', 's-ng'];
+  if (g === 'absent') return ['欠席（要選択）', 's-wait'];
   if (x.status === '実施確認待ち') return ['実施確認待ち', 's-wait'];
   return [x.status === '仮予約' ? '仮予約' : '予約済み', 's-ok'];
 }
