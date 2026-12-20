@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>歌コレ お礼カードメーカー</title>
+<title>お礼カードメーカー</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kosugi+Maru&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
@@ -39,7 +39,7 @@
   .preview{flex:2 1 480px; min-width:280px;}
   label{display:block; font-size:0.82rem; color:var(--sub); margin:14px 0 6px;}
   label:first-of-type{margin-top:0;}
-  input[type="text"], textarea{
+  input[type="text"], textarea, select{
     width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--border);
     background:var(--bg); color:var(--text); font-family:inherit; font-size:0.95rem;
     resize:vertical;
@@ -66,11 +66,16 @@
 <body>
 
 <div class="wrap">
-  <h1>歌コレ お礼カードメーカー</h1>
+  <h1>お礼カードメーカー</h1>
   <p class="sub">名前・曲名・コメントを入れると、お礼カードに自動で文字が入るよ。スプレッドシートの1行をそのまま貼り付けてもOK(タブ区切り/カンマ区切り対応)。</p>
 
   <div class="layout">
     <div class="panel">
+      <label for="eventSelect">イベント(台紙)</label>
+      <select id="eventSelect"></select>
+
+      <hr>
+
       <label>スプレッドシートの1行を貼り付け(名前 → 曲名 → コメント)</label>
       <textarea id="pasteRow" rows="2" placeholder="例: ○○さん	キングスレイヤー	素敵な歌声で聴き惚れました！"></textarea>
       <div class="btnrow">
@@ -109,17 +114,44 @@
   </div>
 </div>
 
-<footer>個人用ツール・歌コレ2026 Autumn お礼カード</footer>
+<footer>個人用ツール・お礼カードメーカー</footer>
 
 <script>
 (function(){
   var canvas = document.getElementById('cardCanvas');
   var ctx = canvas.getContext('2d');
+  // ▼ イベントを増やすときは、台紙を images/ に入れてここに1行足すだけ
+  //   id: URLの ?event= に使う英数字 / label: 選ぶときの名前 / file: 保存するファイル名の頭 / img: 台紙
+  //   台紙は 1536×1024。名前・曲名・コメント欄の位置は今の台紙とそろえる
+  //   一番上のイベントが、開いたときに最初に出る
+  var EVENTS = [
+    { id: 'utamemo2026', label: '歌メモ 2026(歌ってみたメモリーズ)', file: '歌メモ', img: 'images/template-utamemo.jpg' },
+    { id: 'utacolle2026a', label: '歌コレ 2026 Autumn', file: '歌コレ', img: 'images/template.jpg' }
+  ];
+
   var bgImg = new Image();
   var bgLoaded = false;
+  var currentEvent = EVENTS[0];
+  var eventSelect = document.getElementById('eventSelect');
 
-  bgImg.onload = function(){ bgLoaded = true; render(); };
-  bgImg.src = 'images/template.jpg';
+  function setEvent(id){
+    currentEvent = EVENTS.filter(function(e){ return e.id === id; })[0] || EVENTS[0];
+    eventSelect.value = currentEvent.id;
+    bgLoaded = false;
+    var img = new Image();
+    var ev = currentEvent;
+    img.onload = function(){ if (ev !== currentEvent) return; bgImg = img; bgLoaded = true; render(); };
+    img.onerror = function(){ if (ev === currentEvent) setStatus('台紙の画像が見つからないよ(' + ev.img + ')', 'err'); };
+    img.src = ev.img;
+  }
+
+  EVENTS.forEach(function(e){
+    var o = document.createElement('option');
+    o.value = e.id; o.textContent = e.label;
+    eventSelect.appendChild(o);
+  });
+  eventSelect.addEventListener('change', function(){ setStatus('', ''); setEvent(eventSelect.value); });
+  setEvent(new URLSearchParams(location.search).get('event'));
 
   if (document.fonts && document.fonts.load) {
     Promise.all([
@@ -247,7 +279,7 @@
     render();
     canvas.toBlob(function(blob){
       var name = (document.getElementById('nameInput').value || 'card').trim();
-      var filename = '歌コレお礼_' + (name || 'card') + '.png';
+      var filename = currentEvent.file + 'お礼_' + (name || 'card') + '.png';
       var ok = downloadBlob(filename, blob);
       setStatus(ok ? '保存しました' : 'プレビュー画像を長押しして「画像を保存」で保存してね。', ok ? 'ok' : 'err');
     }, 'image/png');
@@ -288,6 +320,8 @@
     var rows = parseBulkRows(document.getElementById('bulkRows').value);
     if (!rows.length) { setBulkStatus('貼り付けられた行が見つからないよ。', 'err'); return; }
 
+    var prefix = currentEvent.file;
+    eventSelect.disabled = true;
     var zip = new JSZip();
     var usedNames = {};
     for (var i = 0; i < rows.length; i++) {
@@ -298,13 +332,14 @@
       var base = r.name || ('card' + (i + 1));
       var count = usedNames[base] || 0;
       usedNames[base] = count + 1;
-      var fname = '歌コレお礼_' + base + (count > 0 ? '_' + (count + 1) : '') + '.png';
+      var fname = prefix + 'お礼_' + base + (count > 0 ? '_' + (count + 1) : '') + '.png';
       zip.file(fname, blob);
     }
 
     setBulkStatus('ZIPを作成中…');
     var zipBlob = await zip.generateAsync({ type: 'blob' });
-    var ok = downloadBlob('歌コレお礼カード_一括.zip', zipBlob);
+    eventSelect.disabled = false;
+    var ok = downloadBlob(prefix + 'お礼カード_一括.zip', zipBlob);
     render();
     setBulkStatus(ok ? (rows.length + '件、ZIPで保存したよ') : 'ZIPの保存に失敗したよ。', ok ? 'ok' : 'err');
   });
