@@ -264,7 +264,7 @@ let t;
 /* ---------- パワポ出力 ---------- */
 let downloads=null;
 $('dlBtn').addEventListener('click',async()=>{
-  if(!window.PptxGenJS){$('dlState').textContent='パワポを作る部品を読み込み中…少し待ってね';return}
+  if(!window.PptxGenJS){$('dlState').textContent='パワポを作る部品を読み込み中…数秒待ってもう一度押してね';return}
   const opt=getOpts();const F='BIZ UDPゴシック';
   const title=$('title').value.trim(),artist=$('artist').value.trim();
   const p=new PptxGenJS();p.layout='LAYOUT_16x9';p.title=title||'プロンプ';
@@ -306,6 +306,18 @@ render();
 })();
 }
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+<script>
+{
+const srcs=['https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js','https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'];
+const st=document.getElementById('dlState');
+const load=i=>{
+  if(i>=srcs.length){st.textContent='パワポを作る部品が読み込めなかった…ページを開き直してね';return}
+  const s=document.createElement('script');s.src=srcs[i];
+  s.onerror=()=>{s.remove();load(i+1)};
+  document.head.appendChild(s);
+};
+load(0);
+}
+</script>
 </body>
 </html>
