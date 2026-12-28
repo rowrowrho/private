@@ -49,7 +49,7 @@ pre.fmt{background:var(--bg);border:1px solid var(--line);border-radius:8px;padd
 .slide .part{position:absolute;left:3%;top:2.7%;color:#9a9a9a;font-size:2.2cqw}
 .slide .body{position:absolute;left:4%;right:4%;top:11.5%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-weight:700;line-height:1.15;color:#fff}
 .slide .body div{white-space:nowrap}
-.slide .next{position:absolute;left:4%;right:4%;top:84.4%;height:10.7%;display:flex;align-items:center;justify-content:center;color:#808080;font-size:2.8cqw;white-space:nowrap;overflow:hidden}
+.slide .next{position:absolute;left:4%;right:4%;top:84.4%;height:10.7%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:2.8cqw;white-space:nowrap;overflow:hidden}
 .slide .title{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3cqw;color:#fff;text-align:center;padding:0 6%}
 .empty{padding:40px 20px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:12px}
 #singerColors{margin-top:8px}
@@ -284,7 +284,7 @@ $('dlBtn').addEventListener('click',async()=>{
       runs.push({text:l.text,options:{color:hex(l.color),fontSize:sl.fs,breakLine:!last}});
     });
     s.addText(runs,{x:0.4,y:0.65,w:9.2,h:withNext?3.95:4.75,fontFace:F,bold:true,align:'center',valign:'middle',lineSpacingMultiple:1.1});
-    if(withNext)s.addText(nextText(sl),{x:0.4,y:4.75,w:9.2,h:0.6,fontFace:F,fontSize:20,color:'808080',align:'center',valign:'middle'});
+    if(withNext)s.addText(nextText(sl),{x:0.4,y:4.75,w:9.2,h:0.6,fontFace:F,fontSize:20,color:'FFFFFF',align:'center',valign:'middle'});
   }
   $('dlState').textContent='作成中…';
   try{
