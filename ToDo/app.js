@@ -14,6 +14,7 @@ let schedLoading = false;
 let schedSeq = 0;      // 古い取得が後から返ってきても上書きしないための番号
 let loadSeq = 0;
 let rev = null;       // 収益（GASの revenue）
+let mon = null, monError = '';   // 月次収益（GASの monthly：月ごとの合計の数字だけ）
 let revError = '';
 let revMonth = '';
 let revBusy = false;
@@ -348,8 +349,13 @@ async function loadRevenue() {
   revError = '';
   rev = null;
   render();
+  monError = '';
+  const monReq = mon ? null : api({ action: 'monthly' }).then(d => { mon = d; }, e => {
+    mon = null; monError = /unknown action|不明な操作/.test(e.message) ? '月次収益のGASがまだ入っていません' : e.message;
+  });
   try {
     rev = await api({ action: 'revenue', month: revMonth });
+    if (monReq) await monReq;
   } catch (e) {
     rev = null;   // 失敗時は数字を出さない（古い数字や0円を見せない）
     revError = /unknown action|不明な操作/.test(e.message) ? '収益機能のGASがまだ入っていません' : e.message;
@@ -670,12 +676,48 @@ function renderRevenue(list) {
   }
   list.append(tools);
 
+  list.append(monthlyCard());
+  list.append(el('div', 'group', '見込み（カレンダーから推計）'));
   list.append(goalCard(rev), detailCard(rev), splitCard(rev), trendCard(rev));
   if (rev.pending.length) { list.append(groupTitle(`実施確認待ち　${rev.pending.length}件（予定収益として数えています）`)); rev.pending.forEach(x => list.append(ledgerRow(x))); }
   if ((rev.trials || []).length) { list.append(groupTitle(`EYS体験の加算（入会・パーフェクト）　${rev.trials.length}件`)); rev.trials.forEach(x => list.append(ledgerRow(x))); }
   if (rev.review.length) { list.append(groupTitle(`要確認　${rev.review.length}件`)); rev.review.forEach(x => list.append(ledgerRow(x))); }
   list.append(ratesCard(rev));
   list.append(el('p', 'yt-head', `「レッスン収益台帳」から計算（${rev.checkedAt}）。EYSの金額は推計で、公式の支払額とずれることがあります`));
+}
+
+/* ---------- 月次収益（確定売上・入金額・未入金） ---------- */
+// データは「月次収益入力」タブの集計（合計の数字だけ。名前・連絡先は届かない）
+function monthlyCard() {
+  const c = el('section', 'card');
+  c.append(el('div', 'group', `月次収益（${jpMonth(revMonth)}）`));
+  if (monError) { c.append(el('div', 'memo', '月次収益を読み込めませんでした：' + monError)); return c; }
+  if (!mon) { c.append(el('div', 'memo', '月次収益を計算中…')); return c; }
+  const h = mon.head || [], row = (mon.rows || []).find(r => r[0] === revMonth);
+  const v = name => { const i = h.indexOf(name); return row && i >= 0 ? row[i] : 0; };
+  const n = x => Number(x) || 0;
+  const total = el('div', 'goal-line', `確定売上 ${yen(v('合計 確定売上'))} ・ 入金 ${yen(v('合計 入金額'))} ・ 未入金 ${yen(v('合計 未入金'))}`);
+  c.append(total);
+  const goal = n(v('目標'));
+  if (goal) {
+    const pct = Math.round(n(v('合計 確定売上')) / goal * 100);
+    const bar = el('div', 'goal-bar'); const b = el('span', 'g-done'); b.style.width = Math.min(100, pct) + '%'; bar.append(b);
+    c.append(el('div', 'memo', `目標 ${yen(goal)} ・ 確定売上で ${pct}%`), bar);
+  }
+  [['RHO', 'RHOボイトレ', 'k-rho'], ['MIX', 'MIX', 'k-etc'], ['note', 'note', 'k-trial'], ['EYS', 'EYS音楽教室', 'k-eys']].forEach(([k, name, cls]) => {
+    const r = el('div', 'split');
+    const l = el('div', 'info');
+    l.append(el('div', 'name', name), el('div', 'meta', `入金 ${yen(v(k + ' 入金額'))} ・ 未入金 ${yen(v(k + ' 未入金'))}`));
+    r.append(el('span', 'kind ' + cls, k), l, el('b', 'split-sum', yen(v(k + ' 確定売上'))));
+    c.append(r);
+  });
+  const cnt = `RHOの無料 ${n(v('RHO 無料'))}件 ・ 取消・見送り ${n(v('RHO 取消・見送り'))}件 ・ 未確定（RHO・MIX） ${n(v('未確定（RHO・MIX）'))}件`;
+  c.append(el('div', 'memo', cnt));
+  const rv = String(v('要確認') || '') + ((mon.review || []).length ? ' ／ ' + mon.review.join(' ／ ') : '');
+  if (rv.replace(/[ ／]/g, '')) c.append(el('div', 'memo', '要確認：' + rv.replace(/^ ／ /, '')));
+  c.append(el('div', 'memo', '確定売上＝その月に実施・納品して金額が確定したもの／入金＝その月に入金されたお金（入金日の月）／未入金＝確定売上のうち入金日がまだないもの。EYSは支払明細の額（下の推計とは別）'));
+  c.append(el('div', 'memo', `入力：EYS・noteは台帳の「月次収益入力」タブ、RHO・MIXの入金はフォーム台帳の「入金日」（${mon.checkedAt} 集計）`));
+  return c;
 }
 
 /* ---------- コメント巡回（YouTube検索をワンタップで開く） ---------- */
